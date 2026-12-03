@@ -362,6 +362,37 @@ to correct). `leagueSeasons.scenario.test.tsx` plays exactly that — one result
 a fresh console — and every player comes out counted once. Six mutants are caught. The deadline itself
 sits in the page effect and has no test by construction; `isDeadlineExceeded` does.
 
+### A claim is a promise the league has to keep, and Pro is asked at the press
+
+Two faults from a pub night on a patchy hotspot.
+
+**The first player out never reached the standings, and no "waiting to save" line said so.** The bust-out's
+write was held locally and hit its 8-second deadline (claim released, correctly). The next pass claimed again
+and `recordResultByName` found that unacknowledged LOCAL copy (`alreadyRecorded` reads the cache) and returned
+without writing — and the claim stayed. When the local copy was later dropped, memory went on saying
+"recorded": `recordedPosition` trusts memory over the league, and the waiting line uses the same memory.
+Three changes, all in the recorder:
+
+- **`recordResultByName` says what it did** — `RecordOutcome`: `'written' | 'already' | 'no-league'`. The
+  claim is kept only on `'written'`; otherwise it is released and the next pass decides from the league
+  (which, while a local copy is pending, counts it, so nothing is written twice).
+- **A claim has `CLAIM_CONFIRM_WINDOW_MS` (60s) for the league to confirm it** — `unconfirmedClaims` in
+  `lib/leagueRecorder.ts`, times kept in `claimedAtRef`. The window is the snapshot lag memory exists for;
+  past it an unconfirmed claim is dropped and the player recorded again. Tombstones (0) never expire. The
+  waiting line applies the same rule, so it shows instead of staying silent.
+- **A follow-up pass in 30s while anything is unsettled** — a finished game has no roster change left to
+  trigger one.
+
+`leagueSeasons.scenario.test.tsx` plays both shapes (a write lost after it was "written"; an `'already'` that
+found only an unsaved local copy) with `loseNext`, `freezeSnapshot` and `advance` in `leagueHarness.ts`.
+Mutants on the window, the confirmation check, the tombstone, the expiry and the release are caught.
+
+**Go Live asked to subscribe while payments were off.** `useSubscription` starts at `isPro = false` until
+`/api/payments-status` answers, and on the slow network Go Live read that initial false. Gates now call
+**`ensurePro()`** — it awaits the answer, bounded by `PAYMENTS_STATUS_TIMEOUT_MS` (5s, after which payments
+count as off, the safe default an error already had). Go Live and New Season both use it; `isPro` stays for
+rendering only. **Never gate a press on `isPro`.**
+
 ### A game's season is never replaced by a guess
 
 Reported the night after the fixes above: several regulars' results for a game were missing from the

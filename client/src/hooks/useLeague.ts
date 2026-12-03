@@ -58,6 +58,13 @@ export interface LeaguePlayer {
 // Default league setup - ensures users always have a league to work with
 const DEFAULT_LEAGUE_NAME = 'Main League';
 
+/**
+ * What `recordResultByName` did. Only `'written'` means this call put a result
+ * in the league; `'already'` means it found one (possibly a local copy not yet
+ * saved) and wrote nothing, and `'no-league'` means there was nowhere to write.
+ */
+export type RecordOutcome = 'written' | 'already' | 'no-league';
+
 export function useLeague(overrideOwnerId?: string, directLeagueId?: string | null) {
   const { user, isAnonymous, isAuthenticated: isUserAuthenticated } = useAuth();
   const queryClient = useQueryClient();
@@ -459,10 +466,12 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       /** The game's real prize pool, for the formula's `z`. */
       prizePool?: number;
     },
-  ) => {
+  ): Promise<RecordOutcome> => {
     try {
       const leagueId = await waitForLeague();
-      if (!leagueId) return;
+      // Said, not swallowed: the recorder keeps its claim only for a result
+      // that was actually written (lib/leagueRecorder.ts, unconfirmedClaims).
+      if (!leagueId) return 'no-league';
 
       // Find or create the player.
       // leaguePlayers may be stale when multiple players are recorded concurrently
@@ -510,7 +519,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       if (tournamentId && !allowReplace) {
         // Under ANY document sharing the name, not just the merged row's
         // primary id — see alreadyRecorded in lib/leagueRecorder.ts.
-        if (alreadyRecorded(cloudPlayersRef.current, cloudResultsRef.current, playerName, tournamentId, [targetPlayer.id])) return;
+        if (alreadyRecorded(cloudPlayersRef.current, cloudResultsRef.current, playerName, tournamentId, [targetPlayer.id])) return 'already';
       }
 
       // Calculate points.
@@ -565,6 +574,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         tournamentId,
         seasonId: seasonId ?? activeSeasonId
       });
+      return 'written';
     } catch (error) {
       console.error('❌ Error in recordResultByName:', error);
       throw error;

@@ -19,7 +19,7 @@ vi.mock('@/hooks/useSeasons', () => ({
     formatSeasonDateRange: () => '',
   }),
 }));
-vi.mock('@/hooks/useSubscription', () => ({ useSubscription: () => ({ isPro: h.isPro }) }));
+vi.mock('@/hooks/useSubscription', () => ({ useSubscription: () => ({ isPro: h.isPro, ensurePro: async () => h.isPro }) }));
 
 import LeagueSeasonsTab from './LeagueSeasonsTab';
 

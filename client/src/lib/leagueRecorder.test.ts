@@ -323,3 +323,25 @@ describe('leagueCheck matches by standings row, as the table counts', () => {
     expect(c.strays).toEqual([]);
   });
 });
+
+import { unconfirmedClaims, CLAIM_CONFIRM_WINDOW_MS } from './leagueRecorder';
+
+describe('unconfirmedClaims — memory may not say "recorded" for long without the league', () => {
+  // Reported: the first player out on a patchy hotspot never reached the
+  // standings, and no "waiting to save" line said so.
+  const players = [{ id: 'p9', name: 'Ninth', position: 9, isActive: false }, { id: 'p8', name: 'Eighth', position: 8, isActive: false }];
+  const base = { players, now: 100_000 };
+
+  it('a fresh claim is trusted — the snapshot lags this tab\'s own writes', () => {
+    expect(unconfirmedClaims({ ...base, memory: new Map([['p9', 9]]), claimedAt: new Map([['p9', 100_000 - 1_000]]), cloud: new Map() })).toEqual([]);
+  });
+  it('a claim the league still does not hold after the window is dropped', () => {
+    expect(unconfirmedClaims({ ...base, memory: new Map([['p9', 9]]), claimedAt: new Map([['p9', 100_000 - CLAIM_CONFIRM_WINDOW_MS]]), cloud: new Map() })).toEqual(['p9']);
+  });
+  it('a claim the league confirms is kept however old', () => {
+    expect(unconfirmedClaims({ ...base, memory: new Map([['p9', 9]]), claimedAt: new Map([['p9', 0]]), cloud: new Map([['ninth', 9]]) })).toEqual([]);
+  });
+  it('a claim with no time recorded counts as old; a tombstone never expires', () => {
+    expect(unconfirmedClaims({ ...base, memory: new Map([['p9', 9], ['p8', 0]]), claimedAt: new Map(), cloud: new Map() })).toEqual(['p9']);
+  });
+});

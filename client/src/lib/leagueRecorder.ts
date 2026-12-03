@@ -499,3 +499,42 @@ export function leagueCheck(input: {
     total: forGame.length,
   };
 }
+
+/**
+ * How long this tab's memory may say "recorded" before the league has to agree.
+ *
+ * Memory exists because the results snapshot LAGS this tab's own writes, so a
+ * claim is trusted over the league for a moment. Reported from a pub on a
+ * patchy hotspot: the first player out never reached the standings, and nothing
+ * said so. The write was held locally and timed out; the next attempt found that
+ * unacknowledged local copy and returned without writing — keeping its claim —
+ * and when the local copy was later dropped, memory went on saying "recorded"
+ * for the rest of the night. A claim the league has not confirmed within this
+ * window is dropped, so the player is recorded again.
+ */
+export const CLAIM_CONFIRM_WINDOW_MS = 60_000;
+
+/**
+ * The claims (`playerId`s) in memory the league still does not hold after the
+ * window — to be dropped. A tombstone (0, "this tab removed it") is never
+ * expired: it says the opposite of "recorded".
+ */
+export function unconfirmedClaims(input: {
+  players: readonly RecorderPlayer[];
+  memory: ReadonlyMap<string, number>;
+  claimedAt: ReadonlyMap<string, number>;
+  cloud: ReadonlyMap<string, number>;
+  now: number;
+  windowMs?: number;
+}): string[] {
+  const windowMs = input.windowMs ?? CLAIM_CONFIRM_WINDOW_MS;
+  const out: string[] = [];
+  for (const p of input.players) {
+    const pos = input.memory.get(p.id);
+    if (!pos || pos <= 0) continue;
+    if (input.cloud.has(nameKey(p.name))) continue;
+    const at = input.claimedAt.get(p.id);
+    if (at === undefined || input.now - at >= windowMs) out.push(p.id);
+  }
+  return out;
+}

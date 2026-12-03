@@ -51,7 +51,7 @@ export default function LeagueSeasonsTab({
   const {
     seasons, currentSeason, addSeason, updateSeason, deleteSeason, formatSeasonDateRange,
   } = useSeasons({ leagueId: league?.id });
-  const { isPro } = useSubscription();
+  const { isPro, ensurePro } = useSubscription();
 
   const [showNew, setShowNew] = useState(false);
   // Gated exactly as the New Season button is, once the subscription is known.
@@ -224,8 +224,8 @@ export default function LeagueSeasonsTab({
         <Button
           variant="outline"
           className="w-full gap-1.5"
-          onClick={() => {
-            if (!isPro) { setError('Creating seasons requires a Pro subscription.'); return; }
+          onClick={async () => {
+            if (!(await ensurePro())) { setError('Creating seasons requires a Pro subscription.'); return; }
             setShowNew(true);
           }}
         >

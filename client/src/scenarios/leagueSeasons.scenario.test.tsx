@@ -501,3 +501,37 @@ describe('a misspelt player renamed from their season card (reported: a row for 
     expect(league.results.filter(r => r.tournamentId === 'g2').length).toBe(3);
   });
 });
+
+describe('the first player out on a patchy hotspot (reported: 8 of 9 games, nothing said)', () => {
+  it('a result lost after the console believed it written is recorded again once the window passes — once', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob', 'Cat']);
+    league.loseNext();
+    n.bust('Cat', 'Amy'); // "written" locally, never reaches the league
+    expect(league.results.filter(r => r.tournamentId === 'g1')).toHaveLength(0);
+    n.sync();               // inside the window: memory is trusted, nothing yet
+    expect(league.results).toHaveLength(0);
+    league.advance(61_000);
+    n.sync();               // past it: the unconfirmed claim is dropped and Cat recorded
+    n.sync();
+    n.bust('Bob', 'Amy');
+    n.done();
+    expectCleanGame(league, 'g1', 3);
+  });
+
+  it('a second attempt that only FINDS an unsaved local copy keeps no claim — the player is recorded the moment it is lost', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob', 'Cat']);
+    league.freezeSnapshot();          // the snapshot lags the writes
+    n.bust('Cat', 'Amy');             // written — held locally, the snapshot does not show it
+    league.forgetTab();               // the attempt timed out: its claim was released
+    n.sync();                         // tries again; finds the local copy: 'already', writes nothing
+    const local = league.results.findIndex(r => r.tournamentId === 'g1');
+    league.results.splice(local, 1);  // the local copy is dropped — it never reached the server
+    league.thawSnapshot();
+    n.sync();                         // no clock advance: nothing should still claim Cat
+    n.bust('Bob', 'Amy');
+    n.done();
+    expectCleanGame(league, 'g1', 3);
+  });
+});

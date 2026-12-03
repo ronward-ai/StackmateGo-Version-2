@@ -1,7 +1,10 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { prizePoolFor } from '@/lib/prizePool';
 import { isLeagueGame } from '@/lib/tournamentMode';
-import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto } from '@/lib/leagueRecorder';
+import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey } from '@/lib/leagueRecorder';
+
+/** How soon the league recorder looks again while something is unsettled. */
+const LEAGUE_FOLLOW_UP_MS = 30_000;
 import { withDeadline, isDeadlineExceeded } from '@/lib/deadline';
 import { useAccountChangeIsALogout } from '@/hooks/useAccountChangeIsALogout';
 import { playerIdsOf } from '@/lib/seatClaims';
@@ -397,6 +400,9 @@ function PokerTimerInner({
   // returning player, so a result already written can become stale and must
   // be rewritten — see lib/eliminationOrder.ts.
   const processedEliminationsRef = useRef(new Map<string, number>());
+  // When each claim in it was made — a claim the league does not confirm in
+  // time is dropped (lib/leagueRecorder.ts, unconfirmedClaims).
+  const claimedAtRef = useRef(new Map<string, number>());
   // Why the league recorder last stopped, for the League check (read-only).
   const recorderStatusRef = useRef<string>('not run yet');
   const [leagueCheckOpen, setLeagueCheckOpen] = useState(false);
@@ -1240,6 +1246,15 @@ function PokerTimerInner({
         // corrected one: a wrong place, for good.
         const memory = processedEliminationsRef.current;
         const cloud = recordedForGame(leaguePlayers, gameId);
+        // A claim the league has not confirmed within the window is not a
+        // record (lib/leagueRecorder.ts, unconfirmedClaims): drop it, so the
+        // player is recorded again. Reported: the first player out on a patchy
+        // hotspot never reached the standings, and nothing said so.
+        const claimedAt = claimedAtRef.current;
+        for (const id of unconfirmedClaims({ players, memory, claimedAt, cloud, now: Date.now() })) {
+          memory.delete(id);
+          claimedAt.delete(id);
+        }
         // And what each recorded result says about the counts the results
         // editor can change without moving a place — KOs, rebuys, re-entries.
         const statsMemory = recordedStatsRef.current;
@@ -1360,6 +1375,7 @@ function PokerTimerInner({
           const previousClaim = memory.get(player.id);
           const replacing = previousClaim === 0;
           memory.set(player.id, player.position);
+          claimedAt.set(player.id, Date.now());
           statsMemory.set(player.id, statsOfPlayer(player));
 
           try {
@@ -1372,7 +1388,7 @@ function PokerTimerInner({
             // write used to stop every later bust-out being recorded for the
             // rest of the session. It may still land; if it does, the snapshot
             // shows it and the next pass sees it recorded.
-            await withDeadline(recordResultByName(
+            const outcome = await withDeadline(recordResultByName(
               player.name,
               player.position,
               players.length,
@@ -1407,11 +1423,22 @@ function PokerTimerInner({
                 prizePool: prizePoolFor(players, tournament.state.prizeStructure).net,
               },
             ), undefined, 'league result');
+            // Only a result this call WROTE keeps the claim. 'already' found a
+            // copy — possibly one held locally and never saved — and wrote
+            // nothing; keeping the claim then is how memory came to say
+            // "recorded" all night for a result the league never got. Released,
+            // the next pass decides from the league itself.
+            if (outcome !== 'written') {
+              if (previousClaim === undefined) memory.delete(player.id);
+              else memory.set(player.id, previousClaim);
+              claimedAt.delete(player.id);
+            }
           } catch (playerError) {
             console.error('Error recording individual player to league:', player.name, playerError);
             // Released to what it was, so the next pass retries it.
             if (previousClaim === undefined) memory.delete(player.id);
             else memory.set(player.id, previousClaim);
+            claimedAt.delete(player.id);
             // Not landed yet is not failed: the waiting line on the League
             // panel says so, rather than a red toast every eight seconds.
             if (isDeadlineExceeded(playerError)) continue;
@@ -1423,6 +1450,18 @@ function PokerTimerInner({
             // Claim released, so the next pass retries it.
           }
         }
+
+        // Look again later without waiting for the roster to change — a
+        // finished game has nothing left to change it. Only while something is
+        // still unsettled: a claim the league has not confirmed yet, or a
+        // finished player not recorded.
+        const settledCloud = recordedForGame(leaguePlayers, gameId);
+        const unsettled = recordsDue(players, memory, settledCloud, isFinished).length > 0
+          || players.some(p => (memory.get(p.id) ?? 0) > 0 && !settledCloud.has(nameKey(p.name)));
+        if (unsettled && !cancelled) {
+          if (followUpTimer) clearTimeout(followUpTimer);
+          followUpTimer = setTimeout(() => { void runExclusively(); }, LEAGUE_FOLLOW_UP_MS);
+        }
       } catch (effectError) {
         console.error('Critical error in league recording effect:', effectError);
         toast({ title: 'League recording error', description: 'Some results may not have been saved to the league. Please check Tournament History.', variant: 'destructive' });
@@ -1433,6 +1472,7 @@ function PokerTimerInner({
     // one: the finishing run belongs to an older effect whose `cancelled` is
     // already set, so its re-run would be dropped on the floor.
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let followUpTimer: ReturnType<typeof setTimeout> | undefined;
 
     const runExclusively = async () => {
       if (cancelled) return;
@@ -1452,6 +1492,7 @@ function PokerTimerInner({
     return () => {
       cancelled = true;
       if (retryTimer) clearTimeout(retryTimer);
+      if (followUpTimer) clearTimeout(followUpTimer);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult]);
@@ -1463,10 +1504,16 @@ function PokerTimerInner({
     if (readOnlyConsole || !isLeagueGame(tournament.state)) return 0;
     const players = tournament.state.players || [];
     const gameId = gameIdOf(tournament.state.details) ?? null;
+    const cloud = recordedForGame(leaguePlayers, gameId);
+    // The same rule the recorder acts on: a claim the league has not confirmed
+    // in time does not count as recorded, so the line shows instead of staying
+    // silent over a result the league never got.
+    const memory = new Map(processedEliminationsRef.current);
+    for (const id of unconfirmedClaims({ players, memory, claimedAt: claimedAtRef.current, cloud, now: Date.now() })) memory.delete(id);
     return pendingLeagueResults({
       players,
-      memory: processedEliminationsRef.current,
-      cloud: recordedForGame(leaguePlayers, gameId),
+      memory,
+      cloud,
       gameIsFinished: players.filter(p => p.isActive !== false).length <= 1 && players.length > 1,
       results: leagueResults,
       gameId,
@@ -1513,6 +1560,7 @@ function PokerTimerInner({
     const noPositions = !players.some(p => (p.position || 0) > 0);
     if (allActive && noPositions) {
       processedEliminationsRef.current = new Map();
+      claimedAtRef.current = new Map();
       recordedStatsRef.current = new Map();
       withdrawnRenamesRef.current = new Set();
     }

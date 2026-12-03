@@ -25,7 +25,7 @@ export default function QRCodeSection({ tournament, dbTournamentId, onGoLive, sy
   const { state, updateTournamentDetails } = tournament;
   const { toast } = useToast();
   const { user, isAnonymous } = useAuth();
-  const { isPro } = useSubscription();
+  const { ensurePro } = useSubscription();
 
   const [isCreating, setIsCreating] = useState(false);
   const [showUpgrade, setShowUpgrade] = useState(false);
@@ -35,7 +35,9 @@ export default function QRCodeSection({ tournament, dbTournamentId, onGoLive, sy
       toast({ title: "Login required", description: "You must be logged in to go live.", variant: "destructive" });
       return;
     }
-    if (!isPro) { setShowUpgrade(true); return; }
+    // Asked, not read: `isPro` starts false until the payments answer arrives,
+    // and on a slow network that put the upgrade dialog up with payments off.
+    if (!(await ensurePro())) { setShowUpgrade(true); return; }
 
     setIsCreating(true);
     try {

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from './useAuth';
@@ -22,10 +22,23 @@ import { useAuth } from './useAuth';
  */
 let paymentsActivePromise: Promise<boolean> | null = null;
 
-function fetchPaymentsActive(): Promise<boolean> {
+/**
+ * How long to wait for the answer before treating it as "payments off" — the
+ * same safe default a failed request already gets. Reported from a pub on a
+ * patchy hotspot: the request sat unanswered, `isPro` stayed at its initial
+ * `false`, and Go Live put up "subscribe, this is a premium feature" while no
+ * subscription exists. Exported for the test.
+ */
+export const PAYMENTS_STATUS_TIMEOUT_MS = 5000;
+
+export function fetchPaymentsActive(): Promise<boolean> {
   if (!paymentsActivePromise) {
-    paymentsActivePromise = fetch('/api/payments-status')
-      .then(res => (res.ok ? res.json() : { enabled: false }))
+    const timeout = new Promise<{ enabled: boolean }>(resolve =>
+      setTimeout(() => resolve({ enabled: false }), PAYMENTS_STATUS_TIMEOUT_MS));
+    paymentsActivePromise = Promise.race([
+      fetch('/api/payments-status').then(res => (res.ok ? res.json() : { enabled: false })),
+      timeout,
+    ])
       .then(data => !!data.enabled)
       // A network error, or an older deployed server without this route yet,
       // must not be mistaken for "payments are configured and this user is
@@ -82,5 +95,23 @@ export function useSubscription() {
     };
   }, [user?.id, isAnonymous]);
 
-  return { isPro, isLoading };
+  const isProRef = useRef(isPro);
+  isProRef.current = isPro;
+
+  /**
+   * Whether this account may use a Pro feature RIGHT NOW — for a press, not a
+   * render. Waits for the payments answer (bounded, above) instead of reading
+   * `isPro` while it is still at its initial false: payments off means yes.
+   */
+  const ensurePro = useCallback(async (): Promise<boolean> => {
+    if (!user || isAnonymous) return false;
+    const paymentsActive = await fetchPaymentsActive();
+    if (!paymentsActive) return true;
+    return isProRef.current;
+  }, [user?.id, isAnonymous]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return { isPro, isLoading, ensurePro };
 }
+
+/** Test seam: forget the cached answer. */
+export function resetPaymentsStatusForTest() { paymentsActivePromise = null; }
