@@ -162,3 +162,15 @@ describe('correcting a name', () => {
     expect(validateEdit(rows())).toEqual([]);
   });
 });
+
+import { bustKindsOffered } from './resultsEdit';
+
+describe('bustKindsOffered — the editor offers what the structure has', () => {
+  it('each switch on its own, both, and neither', () => {
+    expect(bustKindsOffered({ allowRebuys: true, allowReEntry: true })).toEqual(['rebuy', 'reEntry']);
+    expect(bustKindsOffered({ allowRebuys: true, allowReEntry: false })).toEqual(['rebuy']);
+    expect(bustKindsOffered({ allowRebuys: false, allowReEntry: true })).toEqual(['reEntry']);
+    expect(bustKindsOffered({})).toEqual([]);
+    expect(bustKindsOffered(null)).toEqual([]);
+  });
+});

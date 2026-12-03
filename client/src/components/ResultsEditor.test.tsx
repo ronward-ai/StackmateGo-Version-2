@@ -15,7 +15,7 @@ const players = [
 
 const open = (props: Partial<Parameters<typeof ResultsEditor>[0]> = {}) => {
   const onSave = vi.fn();
-  render(<ResultsEditor players={players} onSave={onSave} {...props} />);
+  render(<ResultsEditor players={players} prizeStructure={{ allowRebuys: true, allowReEntry: true }} onSave={onSave} {...props} />);
   fireEvent.click(screen.getByRole('button', { name: /Edit results/ }));
   return onSave;
 };
@@ -88,5 +88,33 @@ describe('correcting a name in the editor', () => {
     fireEvent.change(screen.getByLabelText('Name of Dan'), { target: { value: '' } });
     expect(screen.getByText('Every player needs a name.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save results' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('the editor offers only what the structure allows (reported: Re-entry offered with re-entries off)', () => {
+  it('re-entries off: no "+ Re-entry" and no Re-entry choice on a rebuy', () => {
+    open({ prizeStructure: { allowRebuys: true, allowReEntry: false } });
+    expect(screen.queryAllByRole('button', { name: /Re-entry/ })).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: /Rebuy/ }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('option', { name: 'Re-entry' })).toBeNull();
+    const cat = document.querySelector('[data-row="Cat"]') as HTMLElement;
+    // Her recorded rebuy shows as plain text — one kind left is not a choice.
+    expect(within(cat).queryByLabelText('Cat bust 1 then')).toBeNull();
+  });
+
+  it('a bust already recorded as a re-entry keeps it, even with re-entries now off', () => {
+    open({
+      players: [{ id: 'a', name: 'Amy', knockouts: 0 }, { id: 'b', name: 'Bob', reEntries: 1, knockouts: 0 }],
+      prizeStructure: { allowRebuys: true, allowReEntry: false },
+    });
+    const bob = document.querySelector('[data-row="Bob"]') as HTMLElement;
+    const select = within(bob).getByLabelText('Bob bust 1 then') as HTMLSelectElement;
+    expect(select.value).toBe('reEntry');
+    expect(Array.from(select.options).map(o => o.value)).toEqual(['rebuy', 'reEntry']);
+  });
+
+  it('both off: nothing to add', () => {
+    open({ prizeStructure: { allowRebuys: false, allowReEntry: false } });
+    expect(screen.queryAllByRole('button', { name: /\+?\s*(Rebuy|Re-entry)$/ })).toHaveLength(0);
   });
 });

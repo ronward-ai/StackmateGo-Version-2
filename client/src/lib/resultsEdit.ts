@@ -215,3 +215,19 @@ export function applyEdit<P extends EditablePlayer>(
       : { ...p, prizeMoney: 0 };
   });
 }
+
+/**
+ * The kinds of earlier bust this game can have — what Edit results offers.
+ * Reported: the editor offered "Re-entry" on a game whose structure has
+ * re-entries switched off. A feature off for the whole tournament renders
+ * nothing; this reads the same switches `lib/entryLimits.ts` does, so the
+ * editor and the night's own buttons cannot disagree.
+ */
+export function bustKindsOffered(
+  structure: { allowRebuys?: boolean; allowReEntry?: boolean } | null | undefined,
+): Exclude<BustThen, 'out'>[] {
+  const kinds: Exclude<BustThen, 'out'>[] = [];
+  if (structure?.allowRebuys) kinds.push('rebuy');
+  if (structure?.allowReEntry) kinds.push('reEntry');
+  return kinds;
+}

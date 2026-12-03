@@ -4022,6 +4022,12 @@ snapshot, so a correction happens once. **A field an old result never stored is 
 every result in it. A re-recorded result IS scored under the current scheme; that is the price of an
 edit and is deliberate. `leagueHarness.ts` mirrors it.
 
+**The editor offers only what the structure has** — `bustKindsOffered` (the `allowRebuys` /
+`allowReEntry` switches `lib/entryLimits.ts` reads). Reported: Re-entry was offered on a game with
+re-entries off. A bust already recorded as a kind that is now off keeps it (visible, removable),
+rather than being converted; a single remaining kind shows as text, not a one-item dropdown. Caps and
+periods are deliberately NOT enforced here — a correction records what happened.
+
 **History is re-saved as a correction**: the edit sets `correctionRef`, which `shouldRecordCompletion`
 honours even for a game already stored as completed — the original date kept, `correctedAt` stamped.
 The Summary records **Results edited**.

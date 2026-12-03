@@ -6,7 +6,7 @@ import {
 } from '@/components/ui/dialog';
 import { ordinal } from '@/lib/ordinal';
 import {
-  editRowsFrom, validateEdit, editWarnings, knockoutsFrom,
+  editRowsFrom, validateEdit, editWarnings, knockoutsFrom, bustKindsOffered,
   type EditRow, type EditablePlayer, type BustThen,
 } from '@/lib/resultsEdit';
 
@@ -27,7 +27,7 @@ export default function ResultsEditor({
   onSave,
 }: {
   players: EditablePlayer[];
-  prizeStructure?: { enableBounties?: boolean; bountyType?: string } | null;
+  prizeStructure?: { enableBounties?: boolean; bountyType?: string; allowRebuys?: boolean; allowReEntry?: boolean } | null;
   isRunning?: boolean;
   /**
    * Names the director can pick when correcting one — in a league game, the
@@ -43,6 +43,8 @@ export default function ResultsEditor({
   const errors = useMemo(() => validateEdit(rows), [rows]);
   const warnings = useMemo(() => editWarnings(rows, prizeStructure), [rows, prizeStructure]);
   const kos = useMemo(() => knockoutsFrom(rows), [rows]);
+  // Only what this game's structure allows (lib/resultsEdit.ts, bustKindsOffered).
+  const offered = bustKindsOffered(prizeStructure);
 
   const update = (id: string, change: (r: EditRow) => EditRow) =>
     setRows(rs => rs.map(r => (r.id === id ? change(r) : r)));
@@ -141,8 +143,12 @@ export default function ResultsEditor({
                         ))}
                       </select>
                       <span className="text-muted-foreground">then</span>
-                      {b.then === 'out' ? (
-                        <span>{THEN_LABEL.out}</span>
+                      {(() => {
+                        // What the structure allows, plus whatever this bust already is — a
+                        // night recorded before the structure changed keeps its re-entry.
+                        const kinds = b.then === 'out' ? [] : Array.from(new Set([...offered, b.then]));
+                        return b.then === 'out' || kinds.length < 2 ? (
+                        <span>{THEN_LABEL[b.then]}</span>
                       ) : (
                         <select
                           aria-label={`${r.name} bust ${i + 1} then`}
@@ -153,10 +159,10 @@ export default function ResultsEditor({
                             busts: row.busts.map((x, j) => (j === i ? { ...x, then: e.target.value as BustThen } : x)),
                           }))}
                         >
-                          <option value="rebuy">{THEN_LABEL.rebuy}</option>
-                          <option value="reEntry">{THEN_LABEL.reEntry}</option>
+                          {kinds.map(k => <option key={k} value={k}>{THEN_LABEL[k]}</option>)}
                         </select>
-                      )}
+                      );
+                      })()}
                       {b.then !== 'out' && (
                         <button
                           type="button"
@@ -173,7 +179,7 @@ export default function ResultsEditor({
               )}
 
               <div className="mt-2 flex gap-2">
-                {(['rebuy', 'reEntry'] as const).map(kind => (
+                {offered.map(kind => (
                   <Button
                     key={kind}
                     type="button"
