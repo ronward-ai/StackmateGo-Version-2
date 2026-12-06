@@ -198,6 +198,22 @@ So the mirror is written for live games too, and the hazard is closed at the oth
   wins, always. The director presses Restore; nothing happens on its own. The automatic restore lost a
   game precisely because nobody was asked.
 
+**A saved game that is BEHIND the mirror is offered it too** (December 2026, asked after a night on a
+patchy hotspot). Firestore runs with a **memory cache** (`lib/firebase.ts`), so a write still waiting for
+the network lives only in the tab: a reload, or an iPad evicting the tab, drops it, and the console loads
+the saved game as the server last heard it. That copy HAS players, so "offer only when the roster is
+empty" never fired and the last bust-outs vanished from the night and the league without a word.
+`mirrorIsAhead` reads the night's Summary log, which only grows and gives every event an id: the mirror is
+ahead when it has events the saved game lacks **and the saved game has none it lacks**. If both have their
+own, another console moved on, and the saved game wins. Still only offered; the banner says how many
+changes are missing, and Restore goes through the ordinary sync and recorder.
+
+**The reload also has to leave the mirror alone until then.** The mirror effect writes the freshly loaded
+(older) game straight over it, so `wouldClobberMirror` refuses a same-game write from a tab whose log is
+behind the mirror's. The first event this tab records forks the two, and the tab writes again.
+`reloadLostWrites.scenario.test.tsx` plays it; five mutants are caught. Edits that log no Summary event
+(a chip count, a seat move) are not detected this way.
+
 `clearLocalProgress()` now runs only where a game genuinely ends or is replaced — New Tournament.
 
 The clock is deliberately restored paused, in both paths. The page was away for an unknown time, so

@@ -593,7 +593,7 @@ export function useTournament(tournamentId?: string) {
 
     // One mirror slot per account: an empty new game must not throw away another
     // game's roster, which can be the only copy. See wouldClobberMirror.
-    if (wouldClobberMirror(peekLocalProgress(storageUidRef.current), String(localGameId), state.players.length)) {
+    if (wouldClobberMirror(peekLocalProgress(storageUidRef.current), String(localGameId), state.players.length, state.nightLog)) {
       return;
     }
 

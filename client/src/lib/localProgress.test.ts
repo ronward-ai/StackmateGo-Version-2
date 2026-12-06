@@ -10,6 +10,8 @@ import {
   restorableAtHome,
   peekLocalProgress,
   wouldClobberMirror,
+  mirrorIsAhead,
+  changesMissing,
 } from './localProgress';
 import type { Player } from '@/types';
 
@@ -165,5 +167,59 @@ describe('wouldClobberMirror — one slot, never emptied by another game', () =>
     expect(peekLocalProgress()?.localGameId).toBe('G');
     localStorage.setItem(LOCAL_PROGRESS_KEY + '::local', '{not json');
     expect(peekLocalProgress()).toBeNull();
+  });
+});
+
+const ev = (id: string, at = 1) => ({ id, at, level: 1, kind: 'bust' });
+
+describe('mirrorIsAhead', () => {
+  it('is ahead when it has events the saved game lacks and lacks none of its', () => {
+    expect(mirrorIsAhead([ev('a'), ev('b'), ev('c')], [ev('a')])).toBe(true);
+    expect(mirrorIsAhead([ev('a')], [])).toBe(true);
+  });
+  it('is not ahead when the two agree', () => {
+    expect(mirrorIsAhead([ev('a'), ev('b')], [ev('b'), ev('a')])).toBe(false);
+    expect(mirrorIsAhead([], [])).toBe(false);
+    expect(mirrorIsAhead(undefined, undefined)).toBe(false);
+  });
+  it('is not ahead when the saved game is ahead', () => {
+    expect(mirrorIsAhead([ev('a')], [ev('a'), ev('b')])).toBe(false);
+  });
+  it('is not ahead when the two have forked — another console moved on', () => {
+    expect(mirrorIsAhead([ev('a'), ev('b'), ev('c')], [ev('a'), ev('x')])).toBe(false);
+  });
+  it('counts what is missing', () => {
+    expect(changesMissing(progress({ nightLog: [ev('a'), ev('b'), ev('c')] as any }), [ev('a')])).toBe(2);
+  });
+});
+
+describe('recoverableProgress — a saved game that is BEHIND', () => {
+  it('offers the mirror when it is ahead of a saved game with players', () => {
+    saveLocalProgress(progress({ dbTournamentId: 'game_1', nightLog: [ev('a'), ev('b')] as any }));
+    expect(recoverableProgress('game_1', 5, null, [ev('a')])?.players).toHaveLength(2);
+  });
+  it('does not offer it when they agree', () => {
+    saveLocalProgress(progress({ dbTournamentId: 'game_1', nightLog: [ev('a')] as any }));
+    expect(recoverableProgress('game_1', 5, null, [ev('a')])).toBeNull();
+  });
+  it('does not offer it when the saved game has moved on', () => {
+    saveLocalProgress(progress({ dbTournamentId: 'game_1', nightLog: [ev('a'), ev('b')] as any }));
+    expect(recoverableProgress('game_1', 5, null, [ev('a'), ev('x')])).toBeNull();
+  });
+  it('NEVER offers an ahead mirror of a different tournament', () => {
+    saveLocalProgress(progress({ dbTournamentId: 'game_1', nightLog: [ev('a'), ev('b')] as any }));
+    expect(recoverableProgress('game_2', 5, null, [])).toBeNull();
+  });
+});
+
+describe('wouldClobberMirror — a tab behind its own mirror', () => {
+  it('refuses to overwrite the same game\'s mirror with an older copy', () => {
+    const mirror = progress({ nightLog: [ev('a'), ev('b')] as any });
+    expect(wouldClobberMirror(mirror, 'game_1', 2, [ev('a')])).toBe(true);
+  });
+  it('writes once this tab has caught up or recorded something of its own', () => {
+    const mirror = progress({ nightLog: [ev('a'), ev('b')] as any });
+    expect(wouldClobberMirror(mirror, 'game_1', 2, [ev('a'), ev('b')])).toBe(false);
+    expect(wouldClobberMirror(mirror, 'game_1', 2, [ev('a'), ev('x')])).toBe(false);
   });
 });

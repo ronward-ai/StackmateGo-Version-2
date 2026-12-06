@@ -53,7 +53,7 @@ import QRCodeSection from '@/components/QRCodeSection';
 import { reportWriteFailure, reportWriteSuccess, subscribeSyncHealth, getSyncBlocked } from '@/lib/syncReporter';
 import { judgePreflight } from '@/lib/syncHealth';
 import { isStorageWritable, subscribeStorageHealth } from '@/lib/scopedStorage';
-import { recoverableProgress } from '@/lib/localProgress';
+import { changesMissing, recoverableProgress } from '@/lib/localProgress';
 import { lastSignedInUid } from '@/lib/scopedStorage';
 import { useDirectorSetupSync } from '@/hooks/useDirectorSetupSync';
 import { consoleTournamentId, pinIsDead } from '@/lib/liveTournament';
@@ -967,13 +967,14 @@ function PokerTimerInner({
     })();
   }, [authLoading, user?.id, isAnonymous]);
 
-  // The mirrored roster this device holds, when the saved game has none — see
+  // The mirrored roster this device holds, when the saved game has none or is
+  // BEHIND it (a reload dropped changes that never reached the server) — see
   // recoverableProgress. Offered, never applied on its own.
   useEffect(() => {
     if (!activeTournamentId || !tournament.hasLoadedRemoteState) return;
     if (recoveryDismissed) return;
-    setRecoverable(recoverableProgress(activeTournamentId, tournament.state.players.length, storageUid));
-  }, [activeTournamentId, tournament.hasLoadedRemoteState, tournament.state.players.length, recoveryDismissed, storageUid]);
+    setRecoverable(recoverableProgress(activeTournamentId, tournament.state.players.length, storageUid, tournament.state.nightLog));
+  }, [activeTournamentId, tournament.hasLoadedRemoteState, tournament.state.players.length, tournament.state.nightLog, recoveryDismissed, storageUid]);
 
   // Directly sync players to Firestore whenever they change.
   // This is a reliable belt-and-suspenders sync that bypasses the broadcast chain.
@@ -1913,18 +1914,34 @@ function PokerTimerInner({
         {/* The mirrored roster, offered back.
             Never applied on its own: an automatic restore from localStorage is
             how a live game was overwritten once already. The offer only appears
-            where the saved game has NO players and this device's copy is of the
-            same game. */}
+            where this device's copy is of the same game and the saved game has NO
+            players, or is strictly behind it by the night's Summary. */}
         {recoverable && !readOnlyConsole && (
           <div className="mb-6 rounded-xl border border-primary/30 bg-primary/[0.08] p-4 flex items-start gap-3">
             <History className="h-5 w-5 text-primary flex-shrink-0 mt-0.5" />
             <div className="flex-1 text-body text-foreground/90">
-              <div className="font-semibold text-primary mb-1">
-                This device has {recoverable.players.length} player{recoverable.players.length === 1 ? '' : 's'} the saved game does not
-              </div>
-              Saved here{recoverable.updatedAt ? ` at ${new Date(recoverable.updatedAt).toLocaleTimeString()}` : ''}, and
-              the copy in your account is empty — which happens when a browser extension blocks the
-              database. Restore them?
+              {tournament.state.players.length > 0 ? (() => {
+                const n = changesMissing(recoverable, tournament.state.nightLog);
+                return (
+                  <>
+                    <div className="font-semibold text-primary mb-1">
+                      This device has {n} change{n === 1 ? '' : 's'} the saved game is missing
+                    </div>
+                    Saved here{recoverable.updatedAt ? ` at ${new Date(recoverable.updatedAt).toLocaleTimeString()}` : ''} —
+                    the connection dropped before they reached your account. Restore them? The Summary
+                    lists what they were.
+                  </>
+                );
+              })() : (
+                <>
+                  <div className="font-semibold text-primary mb-1">
+                    This device has {recoverable.players.length} player{recoverable.players.length === 1 ? '' : 's'} the saved game does not
+                  </div>
+                  Saved here{recoverable.updatedAt ? ` at ${new Date(recoverable.updatedAt).toLocaleTimeString()}` : ''}, and
+                  the copy in your account is empty — which happens when a browser extension blocks the
+                  database. Restore them?
+                </>
+              )}
               <div className="mt-3 flex gap-2">
                 <Button
                   size="sm"
@@ -1932,10 +1949,15 @@ function PokerTimerInner({
                     tournament.restoreLocalProgress(recoverable);
                     setRecoverable(null);
                     setRecoveryDismissed(true);
-                    toast({ title: 'Players restored', description: 'The clock is paused — press play when you are ready.' });
+                    toast({
+                      title: tournament.state.players.length > 0 ? 'Changes restored' : 'Players restored',
+                      description: 'The clock is paused — press play when you are ready.',
+                    });
                   }}
                 >
-                  Restore {recoverable.players.length} player{recoverable.players.length === 1 ? '' : 's'}
+                  {tournament.state.players.length > 0
+                    ? 'Restore them'
+                    : `Restore ${recoverable.players.length} player${recoverable.players.length === 1 ? '' : 's'}`}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => { setRecoverable(null); setRecoveryDismissed(true); }}>
                   Not now

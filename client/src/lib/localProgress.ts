@@ -1,4 +1,4 @@
-import type { LogEvent } from '@/lib/nightLog';
+import { logOf, type LogEvent } from '@/lib/nightLog';
 import type { Player } from '@/types';
 import { readScoped, removeScoped, writeScoped } from './scopedStorage';
 
@@ -125,9 +125,40 @@ export function wouldClobberMirror(
   existing: LocalProgress | null,
   nextGameId: string,
   nextPlayerCount: number,
+  nextLog?: unknown,
 ): boolean {
-  if (!existing || nextPlayerCount > 0) return false;
+  if (!existing) return false;
+  // The SAME game, but this tab is behind its own mirror: a reload that read the
+  // saved game before its last changes reached the server. Writing now would
+  // replace the only copy of those changes with the older one, before the
+  // director has been offered it (recoverableProgress). The moment this tab
+  // records anything of its own the two have forked and the tab wins again.
+  if (existing.localGameId === nextGameId && nextLog !== undefined) {
+    return mirrorIsAhead(existing.nightLog, nextLog);
+  }
+  if (nextPlayerCount > 0) return false;
   return existing.localGameId !== nextGameId && existing.players.length > 0;
+}
+
+/**
+ * Whether this device's mirror holds changes the saved game is missing — read
+ * off the night's Summary log, which only grows and gives every event its own
+ * id. AHEAD means the mirror has events the other side lacks AND the other side
+ * has none the mirror lacks. If both have events of their own they have forked
+ * (another console moved on), and the saved game wins: this never offers to
+ * overwrite somebody else's work.
+ */
+export function mirrorIsAhead(mirrorLog: unknown, remoteLog: unknown): boolean {
+  const mine = new Set(logOf(mirrorLog).map(e => e.id));
+  const theirs = new Set(logOf(remoteLog).map(e => e.id));
+  for (const id of theirs) if (!mine.has(id)) return false;
+  return mine.size > theirs.size;
+}
+
+/** How many of the mirror's Summary events the saved game is missing. */
+export function changesMissing(mirror: LocalProgress, remoteLog: unknown): number {
+  const theirs = new Set(logOf(remoteLog).map(e => e.id));
+  return logOf(mirror.nightLog).filter(e => !theirs.has(e.id)).length;
 }
 
 export function saveLocalProgress(progress: LocalProgress, uid: string | null = null) {
@@ -167,7 +198,9 @@ export function clearLocalProgress(uid: string | null = null) {
  *   - the caller has read the remote document and found its roster EMPTY.
  *
  * That last one is the whole safety argument. Where Firestore holds a real
- * roster it wins, always. Only when the cloud copy has nothing is the device's
+ * roster it wins — unless the mirror is AHEAD of it (`mirrorIsAhead`): a reload
+ * on a patchy connection, with the memory cache, drops writes that never left
+ * the tab, and the saved game is then the older copy of the same night. Only when the cloud copy has nothing is the device's
  * copy the better of the two — which is exactly the shape a browser with
  * blocked writes leaves behind.
  *
@@ -178,14 +211,16 @@ export function recoverableProgress(
   dbTournamentId: string | null | undefined,
   remotePlayerCount: number,
   uid: string | null = null,
+  remoteLog?: unknown,
 ): LocalProgress | null {
-  if (!dbTournamentId || remotePlayerCount > 0) return null;
+  if (!dbTournamentId) return null;
   try {
     const raw = readScoped(LOCAL_PROGRESS_KEY, uid);
     if (!raw) return null;
     const saved = JSON.parse(raw) as LocalProgress;
     if (saved?.dbTournamentId !== dbTournamentId) return null;
     if (!Array.isArray(saved.players) || saved.players.length === 0) return null;
+    if (remotePlayerCount > 0 && !mirrorIsAhead(saved.nightLog, remoteLog)) return null;
     return saved;
   } catch {
     return null;
