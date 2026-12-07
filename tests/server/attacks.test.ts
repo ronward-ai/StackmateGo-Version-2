@@ -256,6 +256,9 @@ describe('reading files the server should never serve', () => {
     '/../package.json', '/..%2fpackage.json', '/%2e%2e/package.json', '/%2e%2e/%2e%2e/.env',
     '/../server/routes.ts', '/assets/../../server/routes.ts', '/..%5cpackage.json',
     '/.env', '/%2eenv', '/../.env', '/assets/%2e%2e/%2e%2e/.env',
+    // The prerendered Learn pages map a URL to a file (server/lib/prerendered.ts).
+    '/learn/..%2f..%2f.env', '/learn/%2e%2e/%2e%2e/package.json', '/learn/../../server/routes.ts',
+    '/learn/path/..%2f..%2f..%2f.env',
   ]) {
     it(`GET ${p}`, async () => {
       const res = await get(p);

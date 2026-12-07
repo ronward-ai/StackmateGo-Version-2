@@ -6,7 +6,8 @@ RUN npm ci
 
 COPY . .
 
-RUN npx vite build
+# Prerender the public Learn pages after the build (scripts/prerender-site.tsx).
+RUN npx vite build && npx tsx scripts/prerender-site.tsx
 
 ENV NODE_ENV=production
 EXPOSE 8080

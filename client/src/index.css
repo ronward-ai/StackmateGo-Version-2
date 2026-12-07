@@ -12,7 +12,7 @@
  * body, so they actually take effect — and each falls back to something real
  * when the game is being run offline.
  */
-@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -1221,4 +1221,48 @@ button:active:not(:disabled), [role="button"]:active:not(:disabled) {
       top / 100% 3px no-repeat,
     linear-gradient(90deg, transparent, var(--rail-1), var(--rail-2), var(--rail-3), transparent)
       bottom / 100% 3px no-repeat;
+}
+
+/*
+ * The public website's atmosphere (client/src/site/). The console never uses
+ * these: they belong to the landing page and the Learn section only.
+ *
+ * .site-hero-bg is the felt: a dark green-black table lit from above, with a
+ * few out-of-focus chips in the accent. Drawn in CSS so there is no stock photo
+ * to license or keep in step, and so a slow connection still gets it at once.
+ * .site-glow is the same light, quieter, behind a Learn page's heading.
+ */
+.site-hero-bg {
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 0%, hsl(150 35% 16% / 0.85), transparent 70%),
+    radial-gradient(ellipse 90% 70% at 50% 110%, hsl(150 30% 9% / 0.9), transparent 70%),
+    hsl(210 11% 8%);
+  position: relative;
+  isolation: isolate;
+}
+.site-hero-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 12% 22%, hsl(25 95% 53% / 0.22), transparent 7%),
+    radial-gradient(circle at 86% 16%, hsl(38 92% 55% / 0.18), transparent 6%),
+    radial-gradient(circle at 74% 64%, hsl(25 95% 53% / 0.12), transparent 9%),
+    radial-gradient(circle at 22% 78%, hsl(38 92% 55% / 0.10), transparent 8%),
+    radial-gradient(circle at 50% 38%, hsl(0 0% 100% / 0.04), transparent 18%);
+  filter: blur(18px);
+}
+.site-hero-bg::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 30%;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, hsl(210 11% 8%));
+}
+.site-glow {
+  background: radial-gradient(ellipse 60% 100% at 20% 0%, hsl(150 35% 14% / 0.7), transparent 70%);
 }

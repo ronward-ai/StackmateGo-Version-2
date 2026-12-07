@@ -6,6 +6,7 @@ import "./lib/debugOverlay";
 
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { capturePrerenderedShell } from "./site/prerenderedShell";
 import "./index.css";
 
 // ./lib/firebase is deliberately NOT imported here. It used to be, for `auth`,
@@ -45,4 +46,8 @@ if (typeof window !== 'undefined' && window.ResizeObserver) {
   };
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+const rootElement = document.getElementById("root")!;
+// A prerendered Learn page arrives with its markup in #root; keep a copy to show
+// while the Learn chunk loads (site/prerenderedShell.ts).
+capturePrerenderedShell(rootElement);
+createRoot(rootElement).render(<App />);

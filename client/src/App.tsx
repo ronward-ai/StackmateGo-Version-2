@@ -5,6 +5,7 @@ import { queryClient } from '@/lib/queryClient';
 import { Toaster } from '@/components/ui/toaster';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import ComingSoonGate from '@/components/ComingSoonGate';
+import { prerenderedShell } from '@/site/prerenderedShell';
 
 // Routes are split so a participant scanning a QR code does not download the
 // entire director application (timer, blind editor, league settings, seating)
@@ -14,6 +15,21 @@ const PokerTimer = lazy(() => import('./pages/PokerTimer'));
 const TournamentParticipantView = lazy(() => import('./pages/TournamentParticipantView'));
 const DirectorRoute = lazy(() => import('./pages/DirectorRoute'));
 const PlayerClaimView = lazy(() => import('./pages/PlayerClaimView'));
+// The public Learn section — its own chunk, so the console never downloads it.
+const LearnRoute = lazy(() => import('./site/learn/LearnPages'));
+
+/** Learn pages are public: outside ComingSoonGate, readable before launch. The
+ *  fallback is the prerendered page itself, when there is one, so the page
+ *  does not flash while its chunk loads (site/prerenderedShell.ts). */
+function LearnSection() {
+  const [location] = useLocation();
+  const shell = prerenderedShell();
+  return (
+    <Suspense fallback={shell ? <div dangerouslySetInnerHTML={{ __html: shell }} /> : <RouteFallback />}>
+      <LearnRoute path={location} />
+    </Suspense>
+  );
+}
 
 /** Matches the "Connecting…" state PlayerClaimView shows, so a split route
  *  transition looks the same as its own loading state rather than a flash. */
@@ -57,6 +73,9 @@ function App() {
               <Route path="/tournament">
                 <ComingSoonGate><PokerTimer /></ComingSoonGate>
               </Route>
+              {/* The public website's Learn section */}
+              <Route path="/learn" component={LearnSection} />
+              <Route path="/learn/*" component={LearnSection} />
               {/* Participant/handover routes — always accessible via QR/link */}
               <Route path="/tournament/:tournamentId/director" component={DirectorRoute} />
               <Route path="/tournament/:tournamentId/join" component={PlayerClaimView} />

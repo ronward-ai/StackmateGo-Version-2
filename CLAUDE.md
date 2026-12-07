@@ -4663,8 +4663,11 @@ before launch arrives here. The unlock contract has not changed and must not: no
 `VITE_ACCESS_PASSWORD` means open, a correct code sets `smgo_unlocked` and the app renders instead.
 
 A long version of this page was written and cut the same day. Nobody reads a landing page; they scan
-one. It is a headline, three lines of what it is, four short pillars and the pictures. **Adding a
-paragraph here is nearly always the wrong instinct** — if something matters, it replaces a pillar.
+one. It is a headline, one line of what it is, four feature cards, three steps of a night and the
+pictures. **Adding a paragraph here is nearly always the wrong instinct** — if something matters, it
+replaces a card. (The four "pillars" below are now those cards; their claims carried over word for
+word in substance, and so does the discipline about them.) It was redesigned in December 2026 to read
+less machine-made — see "The website and the Learn section" below for its rules.
 
 **The two pillars in the middle are the ones a director reacts to, and neither was there.** The page
 sold the QR view, "the league runs itself" and the exports, while the standings updating on a
@@ -4694,11 +4697,12 @@ section on the page. One screen, two answers, and the wrong one was the one that
 feature. Empty states age out of sight because nobody looks at a screen that only shows before there
 is any data.
 
-**Screenshots go through the local `Shot` component, and the frame is load-bearing.** Every screen in
-this app is near-black, and so is the page, so an unframed screenshot reads as a hole rather than a
-picture. `Shot` also draws a labelled placeholder at the exact aspect ratio the real image will be
-cropped to, so the layout does not move when one lands. Images live in `client/public/shots/`; bound
-them before committing (this is the first thing anyone loads), and everything below the hero is lazy.
+**Screenshots go in a device frame, and the frame is load-bearing** — `site/DeviceFrame.tsx`'s
+`LaptopFrame`, `PhoneFrame` and `BrowserFrame` (they replaced a bordered `Shot` box). Every screen in
+this app is near-black, and so is the page, so an unframed screenshot reads as a hole; a box around it
+reads as a document; a device around it reads as a product. Images live in `client/public/shots/`;
+bound them before committing (this is the first thing anyone loads), and everything below the hero is
+lazy.
 
 **The three screenshots are the app's own screens with invented data**, captured through the devstub
 in October 2026: `console.webp` (16:9), `standings.webp` (4:3, Marcus's season opened over the
@@ -4719,10 +4723,9 @@ for `details.id && isPublished !== false`, so the hero seeds a published `active
 owned by the stub director and opens it at `/tournament/{id}/director` — offline, that is enough for
 the QR and the Broadcasting chip. The code encodes a `localhost` URL; nobody can tell from a picture.
 
-**Below the standings, ONE row of three set-up shots** (`seating.webp`, `season-dates.webp`,
-`stats.webp`, 4:3 each) under a single "Set up once" eyebrow, stacked on a phone. A row of three is
-the ceiling for this page — a fourth is a pillar's worth of attention and should replace one. Traps
-from taking them: the season form is Pro-gated, so route `/api/payments-status` to
+**The three set-up shots** (`seating.webp`, `season-dates.webp`, `stats.webp`, 4:3 each): seating
+illustrates step 1 of "How a night plays out", the other two sit beside "Set your league up once". A
+fourth picture is a card's worth of attention and should replace one. Traps from taking them: the season form is Pro-gated, so route `/api/payments-status` to
 `{"enabled":false}` (every registered user is Pro then); a date box shows US order unless the
 **process** runs with `LANG=en_GB.UTF-8` — Playwright's `locale` does not reach it; the context needs
 `colorScheme: 'dark'` or the native calendar renders light; and once that calendar is open,
@@ -4738,6 +4741,64 @@ running a poker league" instead.
 **A player never registers themselves**, in the copy as in the app: they scan a code and see the
 night, including their own table and seat. "Check in" and "sign up" both read as self-registration.
 See the comment block in the file.
+
+### The website and the Learn section
+
+Prompted by a competitor (Poker Hawk) whose site the director liked: its Learn section, and a look
+"less Claude than ours". `client/src/site/` is the public website — the landing page
+(`ComingSoonGate`'s locked view) and the Learn section — and it does NOT share the console's look.
+
+**What read as machine-made, and what replaced it** (each a rule now; do not put any back on the site):
+
+| Was | Is |
+|---|---|
+| small orange monospaced capitals above every section | one pill badge, in the hero only |
+| an Instrument Serif display headline | `SiteHeading`: Archivo 800, tight tracking, second line in the accent |
+| a flat near-black page | `.site-hero-bg`, a felt-lit hero drawn in CSS (no stock photo) |
+| a 2×2 grid of icon + heading + paragraph | feature cards showing a slice of the app (`site/MockTiles.tsx`) |
+| screenshots in plain boxes | device frames (`site/DeviceFrame.tsx`) |
+| em-dashes all through the copy | commas and full stops — tests read the Learn content and the rendered landing page for them |
+
+Figures in the mock tiles stay `font-mono`, as everywhere: the mono EYEBROW was the tell, not mono
+numbers. Archivo 800 was added to the Google Fonts import for this; the console does not use it.
+
+**Learn is content as data** — `site/learn/content/*.ts`, typed by `site/learn/types.ts`, rendered by
+`site/learn/LearnPages.tsx`. Routes `/learn`, `/learn/path/:id` and `/learn/:slug`, **outside
+`ComingSoonGate`**, so the guides are public before launch; one lazy chunk, so the console never
+downloads them. Text carries `**bold**` and `[links](/learn/slug)` only (`inline.ts` parses to tokens,
+never HTML). `learn.test.ts` fails on a duplicate slug, a path naming a missing guide, a link or
+related guide that does not resolve, a description over 160 characters, or an em-dash.
+
+**THE ACCURACY RULE: every guide names screens and buttons exactly as the app does** — the tabs are
+Players, Seating, Structure, Levels, Settings, Share; the buttons Go Live, Seat Players, Generate,
+Confirm KO, Take control, Edit results, Next Game, Manage League, Reopen to correct, Chop, Restore them.
+They were checked against the code when written. **Renaming a control makes a guide wrong**; grep
+`client/src/site/learn/content` for the old label when you rename one. There is no "Unknown" hitman in
+the bust-out dialog, for instance, and the first draft said there was.
+
+**Prerendered for search** — `scripts/prerender-site.tsx`, run after `vite build` by `npm run build`
+AND by the **Dockerfile** (which calls vite directly; Railway builds from it — keep both). Each Learn
+URL is rendered with `react-dom/server` into a copy of the built `index.html` (`site/prerender.ts`'s
+`injectPage`: its own title, description, og tags, canonical), written as `learn/index.html`,
+`learn/<slug>.html` and `learn/path/<id>.html`, plus `sitemap.xml` and `robots.txt` (games disallowed).
+`server/lib/prerendered.ts` maps a URL to that file — lowercase slugs only, so nothing can escape
+`learn/` — and `serveStatic` sends it no-cache, like `index.html`; a missing file falls through to the
+app. So **the Learn tree must render on the server**: no `window`, storage or `import.meta.env` at render
+time (`useEffect` is fine).
+
+**`#root` is marked `data-prerendered="learn"`**, and `site/prerenderedShell.ts` captures that markup
+before React mounts; App's Suspense fallback for Learn draws it, so a prerendered page does not flash
+to "Loading…" while its chunk loads.
+
+Verified by driving the built site: no sideways scroll at 360, 390 and 1280; the nav fits at 360
+(`SiteCta.short` is the phone label); a guide has its content with JavaScript off; clicking between
+guides lands at the top; the access code still opens the console. Mutants on the slug pattern, the
+`path` exclusion, a broken link, a missing path lesson, the canonical tag, the template guard, the
+trailing slash, bold parsing, the server's existence check and the unlock check are each caught.
+
+**Not built yet, and the obvious next step:** free public tools like the competitor's (blind
+generator, clock, ICM and payout calculators). The logic exists in `lib/blindGenerator.ts`,
+`lib/chop.ts` and the payout templates, and each would be a search page in its own right.
 
 ---
 

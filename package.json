@@ -5,7 +5,7 @@
   "license": "MIT",
   "scripts": {
     "dev": "NODE_ENV=development tsx server/index.ts",
-    "build": "vite build",
+    "build": "vite build && tsx scripts/prerender-site.tsx",
     "start": "NODE_ENV=production tsx server/index.ts",
     "check": "tsc",
     "test": "vitest run",

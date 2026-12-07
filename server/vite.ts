@@ -2,6 +2,7 @@ import express, { type Express } from "express";
 import fs from "fs";
 import path from "path";
 import { type Server } from "http";
+import { prerenderedFileFor } from "./lib/prerendered";
 
 export function log(message: string, source = "express") {
   const formattedTime = new Date().toLocaleTimeString("en-US", {
@@ -92,9 +93,25 @@ export function serveStatic(app: Express) {
   // filename: a changed file is a changed URL. That is also what makes the
   // no-cache index cheap — a returning visitor revalidates one small document
   // and reuses everything else.
+  //
+  // The public Learn section is prerendered into static HTML by
+  // scripts/prerender-site.tsx. Those pages name the same hashed assets as
+  // index.html, so they are no-cache for the same reason. A page that was not
+  // prerendered (an older build, or a guide that does not exist) falls through
+  // to index.html and the app renders it, or says it is not there.
+  app.use((req, res, next) => {
+    if (req.method !== "GET" && req.method !== "HEAD") return next();
+    const file = prerenderedFileFor(req.path);
+    if (!file) return next();
+    const full = path.join(distPath, file);
+    if (!fs.existsSync(full)) return next();
+    res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
+    res.sendFile(full);
+  });
+
   app.use(express.static(distPath, {
     setHeaders: (res, filePath) => {
-      if (filePath.endsWith("index.html")) {
+      if (filePath.endsWith(".html")) {
         res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
       } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
         res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
