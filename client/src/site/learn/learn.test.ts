@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import fs from 'fs';
+import path from 'path';
 import { ARTICLES, PATHS, articleBySlug, learnUrls, placeInPath } from './content';
 import { parseInline, plainText } from './inline';
 import { TOPICS, type Article, type Block } from './types';
@@ -9,6 +11,7 @@ function textsOf(a: Article): string[] {
   for (const b of a.body as Block[]) {
     if (b.type === 'list' || b.type === 'steps') out.push(...b.items);
     else if (b.type === 'table') out.push(...b.head, ...b.rows.flat());
+    else if (b.type === 'image') out.push(b.alt, ...(b.caption ? [b.caption] : []));
     else out.push(b.text);
   }
   return out;
@@ -75,6 +78,17 @@ describe('the Learn content', () => {
       for (const t of textsOf(a)) expect(t.includes('—'), `${a.slug}: ${t}`).toBe(false);
     }
     for (const p of PATHS) expect(`${p.title}${p.description}`.includes('—')).toBe(false);
+  });
+
+  it('shows only screenshots that exist, each with alt text', () => {
+    const images = ARTICLES.flatMap(a => a.body.filter(b => b.type === 'image').map(b => ({ a: a.slug, b })));
+    expect(images.length).toBeGreaterThan(0);
+    for (const { a, b } of images) {
+      if (b.type !== 'image') continue;
+      expect(b.src, a).toMatch(/^\/shots\/[a-z0-9-]+\.webp$/);
+      expect(fs.existsSync(path.resolve(__dirname, '../../../public', b.src.slice(1))), `${a}: ${b.src}`).toBe(true);
+      expect(b.alt.length, a).toBeGreaterThan(20);
+    }
   });
 
   it('lists every page once for the sitemap', () => {

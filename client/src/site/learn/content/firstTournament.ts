@@ -89,8 +89,10 @@ export const firstTournament: Article[] = [
         'Open the **Share** tab. Under **StackMate Live**, press **Go Live**.',
         'The QR code appears there and on the clock. Put the clock where people can see it.',
       ] },
+      { type: 'image', src: '/shots/qr-on-clock.webp', alt: 'The bottom of the clock: the Pause button and, under it, the QR code with Scan to check in', caption: 'The code sits under the clock once the game is live.' },
       { type: 'h2', text: 'What players do' },
       { type: 'p', text: 'They scan the code with their phone camera. No app to install and no account to create. They tap their own name on the list to say which player they are, and from then on their screen shows their table and seat as well as the game.' },
+      { type: 'image', frame: 'phone', src: '/shots/check-in.webp', alt: 'A phone after scanning: the league, the season and game number, and the list of tonight\u2019s players to tap', caption: 'What a player sees after scanning: tap your name.' },
       { type: 'callout', tone: 'note', text: 'Players never add themselves. You enter everyone on the Players tab; a phone only says which of those players it belongs to. Someone missing from the list needs to tell you, not the app.' },
       { type: 'h2', text: 'What they see' },
       { type: 'list', items: [
@@ -99,6 +101,7 @@ export const firstTournament: Article[] = [
         'Their table and seat, and where they finished once they bust.',
         'In a league game, the standings, updating as players bust out.',
       ] },
+      { type: 'image', frame: 'phone', src: '/shots/phone.webp', alt: 'A player\u2019s phone during a league game: their table and seat, the clock, the blinds and the payouts', caption: 'And from then on, the game on their phone.' },
     ],
     related: ['follow-the-game-on-your-phone', 'saving-vs-going-live'],
   },

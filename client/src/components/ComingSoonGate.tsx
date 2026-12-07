@@ -158,6 +158,66 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
         </div>
       </section>
 
+      {/* -------------------------------------------- the QR code, step by step
+          The one thing a director has to explain to a table of players, so it
+          is shown rather than described: the code on the clock, the check-in
+          list, and the game on their phone. All three are real screens with
+          invented players (CLAUDE.md, "The website and the Learn section").
+          Players never sign up: the director enters everyone, and the phone
+          only says which of those players it belongs to. */}
+      <section id="qr" className="border-y border-white/[0.06] bg-white/[0.02]">
+        <div className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-24">
+          <SiteHeading first="No app. No account." second="They just scan the code." className="max-w-[18ch]" />
+          <p className="mt-5 max-w-[56ch] text-[18px] leading-relaxed text-muted-foreground">
+            Go Live and a QR code appears on the clock. Players point their phone camera at it and
+            the tournament is on their screen in seconds. You have already added everyone, so all
+            they do is tap their name.
+          </p>
+          <ol className="mt-14 grid gap-14 md:grid-cols-3 md:gap-8">
+            <QrStep
+              n={1}
+              title="The code is on the clock"
+              body="Press Go Live on the Share tab. The code appears under the clock on the big screen, and on the Share tab for passing round the table."
+              visual={
+                <div className="w-full max-w-[320px] overflow-hidden rounded-2xl border border-white/10 bg-[#0b0c0e] p-2 shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)]">
+                  <img
+                    src="/shots/qr-on-clock.webp"
+                    alt="The bottom of the clock on the big screen: the Pause button, and under it the QR code with “Scan to check in”"
+                    loading="lazy"
+                    className="w-full rounded-xl"
+                    style={{ aspectRatio: '5 / 3' }}
+                  />
+                </div>
+              }
+            />
+            <QrStep
+              n={2}
+              title="They tap their name"
+              body="The phone opens a list of tonight's players. Someone missing asks you to add them; nobody signs themselves up."
+              visual={
+                <PhoneFrame
+                  src="/shots/check-in.webp"
+                  alt="A player’s phone after scanning: Thursday Night League, Autumn 2026 Game 8 of 12, and the list of tonight’s players to tap"
+                  className="w-[62%] max-w-[230px]"
+                />
+              }
+            />
+            <QrStep
+              n={3}
+              title="The night is in their pocket"
+              body="Their own table and seat, the clock, the blinds, what each place pays and, in a league game, the standings as they move."
+              visual={
+                <PhoneFrame
+                  src="/shots/phone.webp"
+                  alt="A player’s phone during a league game: their table and seat, the live clock, and the night’s payouts"
+                  className="w-[62%] max-w-[230px]"
+                />
+              }
+            />
+          </ol>
+        </div>
+      </section>
+
       {/* ------------------------------------------- how a night plays out */}
       <section id="how" className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-24">
         <SiteHeading first="How a night plays out." className="max-w-[18ch]" />
@@ -181,12 +241,11 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
             title="The game runs. You deal with people."
             body="Knock a player out and their place is set, the hit is credited and a rebuy is offered while it is allowed. When the field fits fewer tables, StackMate asks to break one and moves only the players who need to move."
             visual={
-              <div className="mx-auto w-[58%] max-w-[280px]">
-                <PhoneFrame
-                  src="/shots/phone.webp"
-                  alt="A player’s phone during a league game: their table and seat, the live clock, and the night’s payouts"
-                />
-              </div>
+              <BrowserFrame
+                src="/shots/console.webp"
+                aspect="16 / 9"
+                alt="The director’s console four levels in: the clock, blinds and ante, Pause, and the QR code players scan"
+              />
             }
           />
           <Step
@@ -309,6 +368,23 @@ function Step({
       </div>
       <div className={flip ? 'lg:order-1' : ''}>{visual}</div>
     </div>
+  );
+}
+
+function QrStep({ n, title, body, visual }: { n: number; title: string; body: string; visual: React.ReactNode }) {
+  return (
+    <li className="flex flex-col gap-6">
+      <div className="flex min-h-[200px] items-center justify-center md:h-[440px]">{visual}</div>
+      <div>
+        <div className="flex items-center gap-3">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-[15px] font-extrabold text-primary-foreground">
+            {n}
+          </span>
+          <h3 className="text-[19px] font-bold tracking-[-0.015em]">{title}</h3>
+        </div>
+        <p className="mt-3 text-[15px] leading-relaxed text-muted-foreground">{body}</p>
+      </div>
+    </li>
   );
 }
 

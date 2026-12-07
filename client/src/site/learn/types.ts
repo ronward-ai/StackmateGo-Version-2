@@ -18,7 +18,9 @@ export type Block =
   | { type: 'list'; items: string[] }
   | { type: 'steps'; items: string[] }
   | { type: 'callout'; tone: 'tip' | 'note' | 'warning'; text: string }
-  | { type: 'table'; head: string[]; rows: string[][] };
+  | { type: 'table'; head: string[]; rows: string[][] }
+  /** A screenshot from client/public. `phone` puts it in a phone frame; learn.test.ts checks the file exists. */
+  | { type: 'image'; src: string; alt: string; caption?: string; frame?: 'phone' | 'plain' };
 
 export interface Article {
   slug: string;

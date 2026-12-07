@@ -5,6 +5,7 @@ import {
   TriangleAlert, Trophy,
 } from 'lucide-react';
 import { SiteLayout, SiteHeading } from '@/site/SiteLayout';
+import { PhoneFrame } from '@/site/DeviceFrame';
 import { parseInline } from './inline';
 import { KIND_LABEL, TOPICS, type Article, type Block, type LearnPath, type Topic } from './types';
 import { PATHS, articleBySlug, articlesInTopic, pathById, placeInPath } from './content';
@@ -108,6 +109,27 @@ function BlockView({ block }: { block: Block }) {
           <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${c.iconTone}`} />
           <p className="text-[16px] leading-[1.6] text-foreground/85"><Inline text={block.text} /></p>
         </div>
+      );
+    }
+    case 'image': {
+      const caption = block.caption && (
+        <figcaption className="mt-3 text-center text-[14px] text-muted-foreground">{block.caption}</figcaption>
+      );
+      if (block.frame === 'phone') {
+        return (
+          <figure className="mx-auto mt-8 w-[62%] max-w-[250px]">
+            <PhoneFrame src={block.src} alt={block.alt} />
+            {caption}
+          </figure>
+        );
+      }
+      return (
+        <figure className="mx-auto mt-8 max-w-[420px]">
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#0b0c0e] p-2">
+            <img src={block.src} alt={block.alt} loading="lazy" className="w-full rounded-xl" />
+          </div>
+          {caption}
+        </figure>
       );
     }
     case 'table':

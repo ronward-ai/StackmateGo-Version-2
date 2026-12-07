@@ -4733,6 +4733,14 @@ Playwright's `page.screenshot` hangs, so capture through CDP's `Page.captureScre
 set by `--force-device-scale-factor` rather than the context's `deviceScaleFactor`, which CDP
 ignores.
 
+**The QR code is explained with three real screens** (`#qr` on the landing page, and the Go Live and
+player guides): `qr-on-clock.webp` is a crop of `console.webp` (the Pause button and the code), and
+`check-in.webp` is the real `PlayerClaimView` with invented players. That page reads its first copy of the
+game over a plain REST `fetch`, so it was captured from the devstub build by answering that one request
+with a fixture document through Playwright's `route` (the SDK listener behind it just fails offline) — no
+seeded cache needed. 390×844 at 2×, encoded to WebP in Chrome through a canvas. The step-2 visual of "How
+a night plays out" became the console, so the phone shot is not shown twice in a row.
+
 **The trust line leads with credibility, never with failure.** A draft was headed *"Built by people
 who have lost a tournament"* — which reads to someone arriving cold as *lost tournament data*, the
 one thing this category of software must never do. It says "made by people who know poker, and know

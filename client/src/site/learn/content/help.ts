@@ -95,6 +95,7 @@ export const players: Article[] = [
         'Tap your name to say which player you are.',
         'That is it. Nothing to install, no account to make.',
       ] },
+      { type: 'image', frame: 'phone', src: '/shots/check-in.webp', alt: 'A phone after scanning: the league, the season and game number, and the list of tonight\u2019s players to tap', caption: 'Tap your name on the list.' },
       { type: 'h2', text: 'What you see' },
       { type: 'list', items: [
         'The clock, the blinds and the ante, in step with the room.',
