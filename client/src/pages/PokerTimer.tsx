@@ -392,8 +392,13 @@ function PokerTimerInner({
       st.gameNumber === next.gameNumber;
     if (unchanged) return;
     tournament.updateSettings(next);
+  // The name and the count are deps too: a season edited in Manage League
+  // (renamed, or lengthened from 12 games to 13) must reach the game's copy,
+  // which is what players' phones and the exported image read. Keyed on the
+  // id alone, an edit never arrived (December 2026). The unchanged check above
+  // keeps this to one write per real change.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [_isLeagueMode, _displaySeason?.id, gameNumber]);
+  }, [_isLeagueMode, _displaySeason?.id, _displaySeason?.name, _displaySeason?.numberOfGames, gameNumber]);
 
   // playerId -> the finishing position we recorded for them. A Map rather than
   // a Set because a re-entry renumbers the players who busted after the

@@ -91,19 +91,43 @@ export default function LeagueSeasonsTab({
     if (!gamesTyped && suggestedGames > 0) setGames(suggestedGames);
   }, [suggestedGames, gamesTyped]);
 
-  // Correcting a season's game count after it was created. There was no way to
-  // at all, so a wrong count stood for the whole season: "2 games left" with
-  // three Wednesdays to go.
+  // Editing a season after it was created: its name, its number of games and
+  // its dates. There was no way to change any of them, so a wrong count stood
+  // for the whole season ("2 games left" with three Wednesdays to go), and a
+  // season could not be lengthened, shortened or renamed.
   const [editTarget, setEditTarget] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
   const [editGames, setEditGames] = useState<number | ''>('');
-  const saveGames = async () => {
+  const [editRange, setEditRange] = useState<{ from: Date | undefined; to: Date | undefined } | undefined>();
+  const startEdit = (season: any) => {
+    setEditTarget(String(season.id));
+    setEditName(season.name ?? '');
+    setEditGames(season.numberOfGames ?? '');
+    // Stored as YYYY-MM-DD (or a full ISO string on older seasons); read as UTC
+    // midnight, which is what the picker and the save both use.
+    const day = (v: unknown) => (typeof v === 'string' && v.length >= 10 ? new Date(v.slice(0, 10)) : undefined);
+    const from = day(season.startDate);
+    const to = day(season.endDate);
+    setEditRange(from && to ? { from, to } : undefined);
+    setError(null);
+  };
+  const saveEdit = async () => {
     if (!editTarget) return;
+    if (!editName.trim()) { setError('A season needs a name.'); return; }
+    // Both dates or neither, as when creating: half a range is worse than none.
+    const from = editRange?.from, to = editRange?.to;
+    if (!!from !== !!to) { setError('Give the season both a start and an end date, or neither.'); return; }
     setBusy(true); setError(null);
     try {
-      await updateSeason(editTarget, { numberOfGames: editGames === '' ? null : editGames } as any);
+      await updateSeason(editTarget, {
+        name: editName.trim(),
+        numberOfGames: editGames === '' ? null : editGames,
+        startDate: from ? from.toISOString().split('T')[0] : null,
+        endDate: to ? to.toISOString().split('T')[0] : null,
+      } as any);
       setEditTarget(null);
     } catch (err: any) {
-      setError(err?.message || 'Could not change the number of games.');
+      setError(err?.message || 'Could not save the season.');
     } finally { setBusy(false); }
   };
 
@@ -205,29 +229,7 @@ export default function LeagueSeasonsTab({
                       </span>
                     )}
                   </div>
-                  {editTarget === String(season.id) ? (
-                    <form
-                      className="mt-1.5 flex items-center gap-2"
-                      onSubmit={e => { e.preventDefault(); saveGames(); }}
-                    >
-                      <Input
-                        autoFocus
-                        type="text" inputMode="numeric"
-                        aria-label={`Number of games in ${season.name}`}
-                        value={editGames}
-                        placeholder="none"
-                        onChange={e => {
-                          const raw = e.target.value.replace(/[^0-9]/g, '');
-                          setEditGames(raw === '' ? '' : Number(raw));
-                        }}
-                        onFocus={e => e.target.select()}
-                        className="h-8 w-16 text-sm text-center"
-                      />
-                      <span className="text-label text-muted-foreground">games</span>
-                      <Button type="submit" size="sm" disabled={busy}>Save</Button>
-                      <Button type="button" size="sm" variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button>
-                    </form>
-                  ) : (
+                  {editTarget !== String(season.id) && (
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {seasonSubtitle(formatSeasonDateRange(season), season.numberOfGames) || 'No set number of games'}
                     </p>
@@ -238,9 +240,9 @@ export default function LeagueSeasonsTab({
                   {!readOnly && editTarget !== String(season.id) && (
                     <Button
                       size="sm" variant="ghost" disabled={busy}
-                      onClick={() => { setEditTarget(String(season.id)); setEditGames(season.numberOfGames ?? ''); }}
-                      aria-label={`Change the number of games in ${season.name}`}
-                      title="Change the number of games"
+                      onClick={() => startEdit(season)}
+                      aria-label={`Edit ${season.name}`}
+                      title="Edit name, number of games and dates"
                     >
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                     </Button>
@@ -275,6 +277,47 @@ export default function LeagueSeasonsTab({
                   )}
                 </div>
               </div>
+              {editTarget === String(season.id) && (
+                <form
+                  className="mt-3 space-y-3 border-t border-border/60 pt-3"
+                  onSubmit={e => { e.preventDefault(); saveEdit(); }}
+                >
+                  <div>
+                    <Label htmlFor={`season-name-${season.id}`} className="text-xs text-muted-foreground">Season Name</Label>
+                    <Input
+                      id={`season-name-${season.id}`}
+                      autoFocus
+                      value={editName}
+                      onChange={e => setEditName(e.target.value)}
+                      className="mt-1 h-8 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor={`season-games-${season.id}`} className="text-xs text-muted-foreground">Number of Games</Label>
+                    <Input
+                      id={`season-games-${season.id}`}
+                      type="text" inputMode="numeric"
+                      aria-label={`Number of games in ${season.name}`}
+                      value={editGames}
+                      placeholder="No set number"
+                      onChange={e => {
+                        const raw = e.target.value.replace(/[^0-9]/g, '');
+                        setEditGames(raw === '' ? '' : Number(raw));
+                      }}
+                      onFocus={e => e.target.select()}
+                      className="mt-1 h-8 w-24 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-muted-foreground">Date Range <span className="opacity-60">(optional)</span></Label>
+                    <DateRangePicker value={editRange} onSelect={setEditRange} />
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="submit" size="sm" disabled={busy}>Save</Button>
+                    <Button type="button" size="sm" variant="ghost" onClick={() => setEditTarget(null)}>Cancel</Button>
+                  </div>
+                </form>
+              )}
             </Card>
           );
         })}

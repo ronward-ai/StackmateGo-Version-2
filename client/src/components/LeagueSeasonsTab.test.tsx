@@ -50,12 +50,42 @@ describe('LeagueSeasonsTab', () => {
   it('lets the director correct a season\'s number of games', async () => {
     h.updateSeason = vi.fn(async () => {});
     render(<LeagueSeasonsTab />);
-    fireEvent.click(screen.getByRole('button', { name: 'Change the number of games in Spring 2026' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Spring 2026' }));
     const box = screen.getByLabelText('Number of games in Spring 2026') as HTMLInputElement;
     expect(box.value).toBe('12');
     fireEvent.change(box, { target: { value: '13' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(h.updateSeason).toHaveBeenCalledWith('s1', { numberOfGames: 13 }));
+    await waitFor(() => expect(h.updateSeason).toHaveBeenCalledWith('s1', expect.objectContaining({ numberOfGames: 13, name: 'Spring 2026' })));
+  });
+
+  // Asked for alongside: rename a season, and lengthen or shorten it by date.
+  it('renames a season and moves its dates from the same pencil', async () => {
+    h.updateSeason = vi.fn(async () => {});
+    const { container } = render(<LeagueSeasonsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Spring 2026' }));
+    fireEvent.change(screen.getByLabelText('Season Name'), { target: { value: 'Spring 2026 (extended)' } });
+    const dates = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    fireEvent.change(dates[0], { target: { value: '2026-03-04' } });
+    fireEvent.change(dates[1], { target: { value: '2026-06-24' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(h.updateSeason).toHaveBeenCalledWith('s1', {
+      name: 'Spring 2026 (extended)', numberOfGames: 12, startDate: '2026-03-04', endDate: '2026-06-24',
+    }));
+  });
+
+  it('refuses a blank name and half a date range', async () => {
+    h.updateSeason = vi.fn(async () => {});
+    const { container } = render(<LeagueSeasonsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Spring 2026' }));
+    fireEvent.change(screen.getByLabelText('Season Name'), { target: { value: '  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('A season needs a name.')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Season Name'), { target: { value: 'Spring' } });
+    const dates = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    fireEvent.change(dates[0], { target: { value: '2026-03-04' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText(/both a start and an end date/)).toBeTruthy();
+    expect(h.updateSeason).not.toHaveBeenCalled();
   });
 
   it('does not save a made-up 12 when no number was given', async () => {

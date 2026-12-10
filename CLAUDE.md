@@ -4527,8 +4527,12 @@ October-December Wednesday league (13 nights) showed "2 games left" with three W
 counter was right; the form opened on a prefilled **12** and only took the count when Use was pressed,
 so the guess was saved. Now the Number of Games field starts empty, fills itself from the dates and
 nights until it is typed over (`gamesTyped`), and a blank saves **no** count rather than 12. **And a
-season's count can be corrected**: the pencil on each row in Manage League → Seasons edits
-`numberOfGames` (blank clears it). There was no way to change it at all. `LeagueSeasonsTab.test.tsx`
+season can be edited**: the pencil on each row in Manage League → Seasons edits its name, number of
+games (blank clears it) and dates (both or neither, as when creating) — to rename a season, or
+lengthen or shorten one. There was no way to change any of them. **The game carries a copy**
+(`settings.seasonName`, `settings.numberOfGames`, written by `PokerTimer`'s season block for players'
+phones and the exports), and that block was keyed on the season's id alone, so an edit never reached
+it: its deps now include the name and the count. `LeagueSeasonsTab.test.tsx`
 pins all three; four mutants are caught. The date picker and the save both work in UTC
 (`new Date('YYYY-MM-DD')` and `toISOString`), so no date shifts a day.
 
