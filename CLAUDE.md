@@ -4522,6 +4522,16 @@ a timezone west of Greenwich cannot shift a date onto the previous day and lose 
 otherwise a fortnightly Tuesday-and-Thursday league would have its two nights land on alternating
 weeks.
 
+**The count FOLLOWS the dates, and the field starts blank** (December 2026). Reported: an
+October-December Wednesday league (13 nights) showed "2 games left" with three Wednesdays to go. The
+counter was right; the form opened on a prefilled **12** and only took the count when Use was pressed,
+so the guess was saved. Now the Number of Games field starts empty, fills itself from the dates and
+nights until it is typed over (`gamesTyped`), and a blank saves **no** count rather than 12. **And a
+season's count can be corrected**: the pencil on each row in Manage League → Seasons edits
+`numberOfGames` (blank clears it). There was no way to change it at all. `LeagueSeasonsTab.test.tsx`
+pins all three; four mutants are caught. The date picker and the save both work in UTC
+(`new Date('YYYY-MM-DD')` and `toISOString`), so no date shifts a day.
+
 The chosen nights are not stored on the season. Nothing needs them after the count, and a stored
 schedule that reality diverges from is a second source of truth.
 

@@ -116,7 +116,8 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
       // when there is one.
       startDate?: string;
       endDate?: string;
-      numberOfGames: number;
+      /** Optional: a season with no set number runs until it is ended. */
+      numberOfGames?: number;
       status?: 'active' | 'completed';
     }) => {
       if (!leagueId) throw new Error('No active league');
@@ -301,7 +302,7 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
     /** Optional — see createSeasonMutation. */
     startDate?: string;
     endDate?: string;
-    numberOfGames: number;
+    numberOfGames?: number;
     // Forwarded to createSeasonMutation, which has always accepted it — the
     // omission here was a type-level oversight, not intended behaviour.
     status?: 'active' | 'completed';

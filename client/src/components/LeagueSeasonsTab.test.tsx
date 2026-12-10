@@ -1,12 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 /**
  * Start Next Season leads here — the season set-up that already exists — with
  * the New Season form open, rather than creating a copy of the last season. The
  * form itself is untouched; this pins only that it can be opened straight onto.
  */
-const h = vi.hoisted(() => ({ isPro: true }));
+const h = vi.hoisted(() => ({ isPro: true, updateSeason: null as any, addSeason: null as any }));
 
 vi.mock('@/hooks/useLeague', () => ({
   useLeague: () => ({ league: { id: 'L1' }, setActiveSeason: vi.fn() }),
@@ -15,7 +15,7 @@ vi.mock('@/hooks/useSeasons', () => ({
   useSeasons: () => ({
     seasons: [{ id: 's1', name: 'Spring 2026', numberOfGames: 12, status: 'completed' }],
     currentSeason: { id: 's1' },
-    addSeason: vi.fn(), updateSeason: vi.fn(), deleteSeason: vi.fn(),
+    addSeason: (...a: any[]) => h.addSeason(...a), updateSeason: (...a: any[]) => h.updateSeason(...a), deleteSeason: vi.fn(),
     formatSeasonDateRange: () => '',
   }),
 }));
@@ -42,5 +42,41 @@ describe('LeagueSeasonsTab', () => {
     render(<LeagueSeasonsTab startNew />);
     expect(screen.queryByText('Create Season')).toBeNull();
     h.isPro = true;
+  });
+
+  /* December 2026: an October-December Wednesday league (13 nights) was saved
+     with 12 games, because the form opened on 12 and the count from the dates
+     was only applied by pressing Use. And nothing could change it afterwards. */
+  it('lets the director correct a season\'s number of games', async () => {
+    h.updateSeason = vi.fn(async () => {});
+    render(<LeagueSeasonsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Change the number of games in Spring 2026' }));
+    const box = screen.getByLabelText('Number of games in Spring 2026') as HTMLInputElement;
+    expect(box.value).toBe('12');
+    fireEvent.change(box, { target: { value: '13' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(h.updateSeason).toHaveBeenCalledWith('s1', { numberOfGames: 13 }));
+  });
+
+  it('does not save a made-up 12 when no number was given', async () => {
+    h.addSeason = vi.fn(async () => ({ id: 'new' }));
+    render(<LeagueSeasonsTab startNew />);
+    fireEvent.change(screen.getByPlaceholderText(/Jan/), { target: { value: 'Winter' } });
+    fireEvent.click(screen.getByText('Create Season'));
+    await waitFor(() => expect(h.addSeason).toHaveBeenCalled());
+    expect(h.addSeason.mock.calls[0][0].numberOfGames).toBeUndefined();
+  });
+
+  it('fills the number of games from the dates and nights, until it is typed over', () => {
+    const { container } = render(<LeagueSeasonsTab startNew />);
+    const [from, to] = Array.from(container.querySelectorAll('input[type="date"]')) as HTMLInputElement[];
+    fireEvent.change(from, { target: { value: '2026-10-01' } });
+    fireEvent.change(to, { target: { value: '2026-12-31' } });
+    fireEvent.click(screen.getByTitle('Wednesday'));
+    const games = screen.getByPlaceholderText(/e\.g\. 12/) as HTMLInputElement;
+    expect(games.value).toBe('13');
+    fireEvent.change(games, { target: { value: '11' } });
+    fireEvent.click(screen.getByTitle('Thursday'));
+    expect(games.value).toBe('11');
   });
 });
