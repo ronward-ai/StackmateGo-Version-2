@@ -9,9 +9,13 @@ import { cn } from '@/lib/utils';
  * ONE implementation, because there were two hand-kept copies of the same
  * markup, and both drew each group as a tinted, bordered tile inside the card:
  * four boxes in a box, under three more stat boxes (December audit). The
- * groups are now plain lists in a grid, separated by space and one rule, which
- * is the treatment the league panel's season figures already use. No tile
- * borders and no per-group hue: the icon and the heading carry the grouping.
+ * groups were then made plain lists in a grid, and that went too far the other
+ * way: reported as a wall of text, on a card people glance at mid-hand. So each
+ * group sits in a WELL: a flat inset a shade darker than the card, with no
+ * border and no hue of its own. That separates the groups at a glance without
+ * being a card in a card (a border and a tint per tile was the fault). The
+ * heading carries an accent icon and a rule under it, so each well reads as
+ * "Players", "Prize Pool" before any figure is read.
  */
 
 export function FieldStrip({ items }: { items: Array<{ value: ReactNode; label: string; tone?: 'money' | 'default' } | false | null | undefined> }) {
@@ -33,14 +37,14 @@ export function FieldStrip({ items }: { items: Array<{ value: ReactNode; label: 
 }
 
 export function DetailGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 gap-x-8 gap-y-4 border-t border-border/60 pt-4 sm:grid-cols-2">{children}</div>;
+  return <div className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2">{children}</div>;
 }
 
 export function DetailGroup({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
-    <section>
-      <h4 className="mb-1.5 flex items-center gap-1.5 text-label font-semibold text-foreground">
-        <Icon className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+    <section className="rounded-lg bg-background/50 px-3 pb-2 pt-2.5">
+      <h4 className="mb-1.5 flex items-center gap-1.5 border-b border-border/50 pb-1.5 text-caption font-semibold uppercase tracking-wide text-foreground">
+        <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
         {title}
       </h4>
       <dl>{children}</dl>

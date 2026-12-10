@@ -2168,8 +2168,11 @@ leaves behind:
   a phone, as are the level rows and their delete buttons.
 - **Tournament Info is a list, not tiles.** `components/InfoDetails.tsx` (`FieldStrip`,
   `DetailGrid`, `DetailGroup`, `DetailRow`) is the one implementation both Info cards draw: the
-  headline figures as an inline strip, the details as plain groups. They were tinted, bordered tiles
-  in the card, kept by hand in two files.
+  headline figures as an inline strip, the details as groups. They were tinted, bordered tiles in
+  the card, kept by hand in two files. Plain lists then read as a wall of text on a card people
+  glance at mid-hand, so each group is a WELL: a flat inset (`bg-background/50`), no border and no
+  hue of its own, with an uppercase heading, an accent icon and a rule under it. Separation without
+  a card in a card; do not give the wells borders or per-group colours back.
 - **Looping animation stops under reduced motion** (`animate-ping` / `-pulse` / `-bounce`, one rule
   at the end of `index.css`); spinners keep turning.
 
