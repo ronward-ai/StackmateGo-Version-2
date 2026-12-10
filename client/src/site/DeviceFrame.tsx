@@ -56,17 +56,40 @@ export function PhoneFrame({
   );
 }
 
-/** A browser window, for screens that are pages rather than the whole console. */
-export function BrowserFrame({ src, alt, aspect = '4 / 3' }: { src: string; alt: string; aspect?: string }) {
+/**
+ * A browser window, for screens that are pages rather than the whole console.
+ *
+ * `mobileSrc` is a CROP of the same screen for phones. A whole 1200px screen
+ * shrunk to a 350px column is unreadable, so on a phone the picture is the one
+ * part of it the copy beside it talks about (a dialog, a table, a box). Served
+ * through <picture>, so a phone downloads only the crop.
+ */
+export function BrowserFrame({
+  src,
+  alt,
+  aspect = '4 / 3',
+  mobileSrc,
+  mobileAspect,
+}: {
+  src: string;
+  alt: string;
+  aspect?: string;
+  mobileSrc?: string;
+  mobileAspect?: string;
+}) {
+  const vars = { '--a': aspect, '--am': mobileAspect ?? aspect } as React.CSSProperties;
   return (
     <div className="overflow-hidden rounded-xl border border-white/10 bg-[#0b0c0e] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.8)]">
-      <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-3 py-2.5">
+      <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-3 py-2.5" aria-hidden="true">
         <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
         <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
         <span className="h-2.5 w-2.5 rounded-full bg-white/15" />
       </div>
-      <div style={{ aspectRatio: aspect }}>
-        <img src={src} alt={alt} loading="lazy" className="h-full w-full object-cover object-top" />
+      <div className="[aspect-ratio:var(--am)] sm:[aspect-ratio:var(--a)]" style={vars}>
+        <picture>
+          {mobileSrc && <source media="(max-width: 639px)" srcSet={mobileSrc} />}
+          <img src={src} alt={alt} loading="lazy" className="h-full w-full object-cover object-top" />
+        </picture>
       </div>
     </div>
   );

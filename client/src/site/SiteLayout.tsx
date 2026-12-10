@@ -34,30 +34,30 @@ export function SiteNav({ cta = DEFAULT_CTA }: { cta?: SiteCta }) {
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.06] bg-[hsl(210_11%_8%/0.8)] backdrop-blur-md">
       <nav className="mx-auto flex h-16 w-full max-w-6xl items-center gap-3 px-5">
-        <Link href="/" className="flex shrink-0 items-center" aria-label="StackMate Go home">
+        <Link href="/" className="flex min-h-11 shrink-0 items-center" aria-label="StackMate Go home">
           <img src="/stackmatelogo.svg" alt="StackMate Go" className="h-5 w-auto sm:h-7" />
         </Link>
         <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
           <a
             href="/#features"
-            className="hidden rounded-lg px-3 py-2 text-[15px] font-medium text-foreground/80 transition-colors hover:text-foreground sm:inline-flex"
+            className="hidden min-h-11 items-center rounded-lg px-3 text-[15px] font-medium text-foreground/80 transition-colors hover:text-foreground sm:inline-flex"
           >
             Features
           </a>
           <Link
             href="/learn"
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-2 text-[15px] font-medium text-foreground/80 transition-colors hover:text-foreground sm:px-3"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-[15px] font-medium text-foreground/80 transition-colors hover:text-foreground sm:px-3"
           >
-            <GraduationCap className="hidden h-4 w-4 sm:block" />
+            <GraduationCap className="hidden h-4 w-4 sm:block" aria-hidden="true" />
             Learn
           </Link>
           <a
             href={cta.href}
-            className="ml-1 inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3 py-2 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-4"
+            className="ml-1 inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3 text-[14px] font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:px-4"
           >
             <span className="sm:hidden">{cta.short}</span>
             <span className="hidden sm:inline">{cta.label}</span>
-            <ArrowRight className="hidden h-4 w-4 sm:block" />
+            <ArrowRight className="hidden h-4 w-4 sm:block" aria-hidden="true" />
           </a>
         </div>
       </nav>
@@ -75,24 +75,24 @@ export function SiteFooter() {
             Made by people who know poker, and know running a poker league.
           </p>
         </div>
-        <div className="flex flex-col gap-2.5">
-          <p className="text-[13px] font-semibold text-foreground">Product</p>
-          <a href="/#features" className="text-[15px] text-muted-foreground hover:text-foreground">Features</a>
-          <a href="/#how" className="text-[15px] text-muted-foreground hover:text-foreground">How a night plays out</a>
-          <a href="/#access" className="text-[15px] text-muted-foreground hover:text-foreground">Early access</a>
+        <div className="flex flex-col">
+          <p className="mb-1 text-[13px] font-semibold text-foreground">Product</p>
+          <a href="/#features" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">Features</a>
+          <a href="/#how" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">How a night plays out</a>
+          <a href="/#access" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">Early access</a>
         </div>
-        <div className="flex flex-col gap-2.5">
-          <p className="text-[13px] font-semibold text-foreground">Learn</p>
-          <Link href="/learn" className="text-[15px] text-muted-foreground hover:text-foreground">All guides</Link>
-          <Link href="/learn/path/first-tournament" className="text-[15px] text-muted-foreground hover:text-foreground">
+        <div className="flex flex-col">
+          <p className="mb-1 text-[13px] font-semibold text-foreground">Learn</p>
+          <Link href="/learn" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">All guides</Link>
+          <Link href="/learn/path/first-tournament" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">
             Your first tournament
           </Link>
-          <Link href="/learn/path/league-season" className="text-[15px] text-muted-foreground hover:text-foreground">
+          <Link href="/learn/path/league-season" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">
             Run a league season
           </Link>
         </div>
       </div>
-      <div className="mx-auto w-full max-w-6xl px-5 pb-10 text-[13px] text-muted-foreground/70">
+      <div className="mx-auto w-full max-w-6xl px-5 pb-10 text-[13px] text-muted-foreground">
         © StackMate Go · stackmatego.com
       </div>
     </footer>
@@ -102,8 +102,14 @@ export function SiteFooter() {
 export function SiteLayout({ children, cta }: { children: ReactNode; cta?: SiteCta }) {
   return (
     <div className="site min-h-screen bg-[hsl(210_11%_8%)] text-foreground">
+      <a
+        href="#main"
+        className="sr-only z-50 rounded-lg bg-primary px-4 py-3 font-semibold text-primary-foreground focus:not-sr-only focus:fixed focus:left-4 focus:top-4"
+      >
+        Skip to content
+      </a>
       <SiteNav cta={cta} />
-      <main>{children}</main>
+      <main id="main" tabIndex={-1} className="focus:outline-none">{children}</main>
       <SiteFooter />
     </div>
   );
@@ -127,14 +133,9 @@ export function SiteHeading({
     ? 'text-[2.6rem] leading-[1.02] sm:text-6xl lg:text-7xl'
     : 'text-[2rem] leading-[1.06] sm:text-5xl';
   return (
-    <Tag className={`font-extrabold tracking-[-0.035em] text-balance ${sizes} ${className}`}>
-      {first}
-      {second && (
-        <>
-          <br />
-          <span className="text-primary">{second}</span>
-        </>
-      )}
+    <Tag className={`font-extrabold tracking-[-0.035em] ${sizes} ${className}`}>
+      <span className="block text-balance">{first}</span>
+      {second && <span className="block text-balance text-primary">{second}</span>}
     </Tag>
   );
 }

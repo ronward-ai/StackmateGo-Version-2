@@ -9,6 +9,8 @@ const TEMPLATE = `<!DOCTYPE html>
     <meta property="og:title" content="StackMate Go - Poker Tournament Timer" />
     <meta property="og:description" content="The app." />
     <meta property="og:url" content="https://stackmatego.com/" />
+    <meta name="twitter:title" content="StackMate Go - Poker Tournament Timer" />
+    <meta name="twitter:description" content="The app." />
     <script type="module" src="/assets/index-abc.js"></script>
   </head>
   <body>
@@ -28,7 +30,9 @@ describe('injectPage', () => {
     expect(html).toContain(`<meta name="description" content="A &quot;rebuy&quot; &amp; a &lt;re-entry&gt;." />`);
     expect(html).toContain(`<meta property="og:url" content="${SITE_ORIGIN}/learn/rebuy-vs-re-entry" />`);
     expect(html).toContain(`<link rel="canonical" href="${SITE_ORIGIN}/learn/rebuy-vs-re-entry" />`);
+    expect(html).toContain('<meta name="twitter:title" content="Rebuy vs re-entry · StackMate Go" />');
     expect(html).not.toContain('The app.');
+    expect(html).not.toContain('Poker Tournament Timer');
     expect(html.match(/<title>/g)).toHaveLength(1);
   });
 

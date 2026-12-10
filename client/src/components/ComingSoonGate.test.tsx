@@ -40,6 +40,50 @@ describe('the landing page', () => {
     expect(localStorage.getItem('smgo_unlocked')).toBe('1');
   });
 
+  /* The December critique: a wrong code used to wipe the box and shake, which
+     told a screen reader nothing and made a one-letter slip cost the whole code. */
+  it('says when a code is wrong, and keeps what was typed', async () => {
+    const Gate = await loadGate();
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    const input = screen.getByLabelText('Access code') as HTMLInputElement;
+    expect(screen.getByRole('alert').textContent).toBe('');
+    fireEvent.change(input, { target: { value: 'letmeinn' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    expect(screen.getByRole('alert').textContent).toMatch(/didn't work/);
+    expect(input.value).toBe('letmeinn');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+
+    fireEvent.change(input, { target: { value: 'letmein' } });
+    expect(screen.getByRole('alert').textContent).toBe('');
+  });
+
+  it('ignores the space a pasted code brings with it', async () => {
+    const Gate = await loadGate();
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    fireEvent.change(screen.getByLabelText('Access code'), { target: { value: ' letmein \n' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    expect(screen.getByText('THE CONSOLE')).toBeTruthy();
+  });
+
+  it('can show the code being typed', async () => {
+    const Gate = await loadGate();
+    render(<Gate><div /></Gate>);
+    const input = screen.getByLabelText('Access code');
+    expect(input.getAttribute('type')).toBe('password');
+    fireEvent.click(screen.getByRole('button', { name: 'Show code' }));
+    expect(input.getAttribute('type')).toBe('text');
+    fireEvent.click(screen.getByRole('button', { name: 'Hide code' }));
+    expect(input.getAttribute('type')).toBe('password');
+  });
+
+  it('answers the two questions it is allowed to, and claims nothing else', async () => {
+    const Gate = await loadGate();
+    const { container } = render(<Gate><div /></Gate>);
+    expect(container.textContent).toContain('free during the early access testing phase');
+    expect(container.textContent).toContain('A phone hotspot is enough');
+    expect(container.textContent).not.toMatch(/Tournament Director|import/i);
+  });
+
   it('opens straight to the app for someone already in', async () => {
     localStorage.setItem('smgo_unlocked', '1');
     const Gate = await loadGate();

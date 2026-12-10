@@ -48,6 +48,8 @@ export function injectPage(template: string, meta: PageMeta, bodyHtml: string): 
   html = setMeta(html, 'name', 'description', meta.description);
   html = setMeta(html, 'property', 'og:title', meta.title);
   html = setMeta(html, 'property', 'og:description', meta.description);
+  html = setMeta(html, 'name', 'twitter:title', meta.title);
+  html = setMeta(html, 'name', 'twitter:description', meta.description);
   html = setMeta(html, 'property', 'og:url', url);
   html = setMeta(html, 'property', 'og:type', 'article');
   html = html.replace(/\s*<link rel="canonical"[^>]*>/, '');

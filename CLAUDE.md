@@ -4760,12 +4760,40 @@ Prompted by a competitor (Poker Hawk) whose site the director liked: its Learn s
 
 | Was | Is |
 |---|---|
-| small orange monospaced capitals above every section | one pill badge, in the hero only |
+| small orange monospaced capitals above every section | nothing above a heading at all: the hero's pill badge and the night steps' labels went too (December critique) |
 | an Instrument Serif display headline | `SiteHeading`: Archivo 800, tight tracking, second line in the accent |
-| a flat near-black page | `.site-hero-bg`, a felt-lit hero drawn in CSS (no stock photo) |
+| a flat near-black page | `.site-hero-bg`, a felt-lit hero drawn in CSS with a fine cloth grain (no stock photo, no blurred orange "chips") |
 | a 2×2 grid of icon + heading + paragraph | feature cards showing a slice of the app (`site/MockTiles.tsx`) |
 | screenshots in plain boxes | device frames (`site/DeviceFrame.tsx`) |
 | em-dashes all through the copy | commas and full stops — tests read the Learn content and the rendered landing page for them |
+
+**The December critique (`/impeccable critique`, 23/36) and what it changed.** No label sits above a
+heading anywhere on the site, and no numbered disc marks a step: the order of three steps is already
+given by the layout. Feature cards are a tile and a caption, not a card holding a card, and the tiles
+share one height so the titles line up. Each night step's heading is two-tone (`Before the first hand.`
+/ `Seat everyone in one press.`). The guides teaser is a ruled list, not icon cards. The site has its own
+floor in `index.css`: an accent focus ring, selection and caret; `text-wrap: pretty` on prose; tap
+targets of at least 44px (nav, footer, buttons); decorative icons `aria-hidden`; a skip link to
+`<main id="main">`; and no shake under reduced motion.
+
+**The access form says what went wrong.** A wrong code shows *That code didn't work* in a `role="alert"`,
+keeps what was typed and selects it, and sets `aria-invalid`; the code is TRIMMED, because a pasted one
+brings a space; Show/Hide reveals it. `ComingSoonGate.test.tsx` covers each, and three mutants are caught.
+The label `Access code` and the button `Enter` are what those tests find, so keep them.
+
+**The FAQ states only what was agreed**: free during the early access testing phase, and no Wi-Fi needed
+(a hotspot is enough, the device keeps its own copy). Players need no app or account, and a one-off game
+is Standalone. A test fails if it mentions moving from other software. **Ask before adding a claim** —
+especially pricing after early access.
+
+**On a phone a screenshot is a CROP.** `BrowserFrame` takes `mobileSrc` and `mobileAspect` and serves the
+crop through `<picture>` below 640px, since a whole 1200px screen in a 350px column is unreadable:
+`seating-m`, `rebuy-m`, `standings-m`, `season-dates-m` and `stats-m`. The "While you play" step shows
+`rebuy.webp`, the real rebuy offer after a bust-out, taken through the devstub by adding eight players and
+pressing KO then Confirm KO (cropped to the table, since the offline devstub shows a sync banner).
+
+**`client/index.html`'s title and description are the landing page's**, in its voice, and the prerender
+now sets `twitter:title` / `twitter:description` per Learn page as well as the og tags.
 
 Figures in the mock tiles stay `font-mono`, as everywhere: the mono EYEBROW was the tell, not mono
 numbers. Archivo 800 was added to the Google Fonts import for this; the console does not use it.
