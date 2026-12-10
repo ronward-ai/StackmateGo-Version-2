@@ -113,6 +113,11 @@ export default {
         grid: {
           header: "hsl(var(--grid-header))",
         },
+        money: "hsl(var(--money))",
+        gold: "hsl(var(--gold))",
+        silver: "hsl(var(--silver))",
+        bronze: "hsl(var(--bronze))",
+        clock: "hsl(var(--clock))",
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",

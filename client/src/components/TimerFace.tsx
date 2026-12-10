@@ -131,7 +131,7 @@ export default function TimerFace({
              numbers instead of introducing them. The 0.22em is a display choice
              for this one label — wide enough that 11px still reads as a heading
              rather than small text. */
-          <div className="text-caption text-muted-foreground/45 tracking-[0.22em] uppercase mb-1">Blinds</div>
+          <div className="text-caption text-muted-foreground tracking-[0.22em] uppercase mb-1">Blinds</div>
         )}
         <div className={cn(
           "text-2xl sm:text-4xl md:text-6xl font-bold mb-3 sm:mb-7 text-center",
@@ -156,7 +156,7 @@ export default function TimerFace({
             {stats.map(stat => (
               <div key={stat.label} className="flex flex-col items-center">
                 <span className="font-mono font-semibold text-xl sm:text-3xl md:text-4xl leading-none">{stat.value}</span>
-                <span className="text-caption text-muted-foreground/60 tracking-[0.18em] uppercase mt-1.5">{stat.label}</span>
+                <span className="text-caption text-muted-foreground tracking-[0.18em] uppercase mt-1.5">{stat.label}</span>
               </div>
             ))}
           </div>

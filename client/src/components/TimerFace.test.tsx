@@ -25,3 +25,16 @@ describe('TimerFace stats strip', () => {
     expect(screen.queryByTestId('clock-payouts')).toBeNull();
   });
 });
+
+// December audit: the clock's labels were faded to 45% and 60%, 2.3 to 3.2:1,
+// on the console and every player's phone. They are muted, never faded.
+describe('TimerFace labels', () => {
+  it('draws the labels at full muted strength', () => {
+    render(<TimerFace {...base} stats={[{ label: 'Players left', value: '7/12' }]} />);
+    for (const text of ['Blinds', 'Players left']) {
+      const el = screen.getByText(text);
+      expect(el.className).toContain('text-muted-foreground');
+      expect(el.className).not.toMatch(/text-muted-foreground\/\d+/);
+    }
+  });
+});

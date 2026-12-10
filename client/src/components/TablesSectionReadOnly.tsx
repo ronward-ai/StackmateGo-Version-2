@@ -62,7 +62,13 @@ export default function TablesSectionReadOnly({ tournament }: TablesSectionReadO
             <Users className="h-5 w-5 text-purple-500" />
             Table Seating
           </div>
-          <button onClick={() => setIsExpanded(v => !v)}>
+          <button
+              type="button"
+              onClick={() => setIsExpanded(v => !v)}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? 'Collapse table seating' : 'Expand table seating'}
+              className="-m-2 flex h-9 w-9 items-center justify-center rounded-md hover:bg-muted/50"
+            >
             {isExpanded ? <ChevronUp className="h-4 w-4 text-muted-foreground" /> : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
           </button>
         </CardTitle>

@@ -4,6 +4,7 @@ import { ordinal } from '@/lib/ordinal';
 import { currencyOf } from '@/lib/currency';
 import { Card, CardContent } from "@/components/ui/card";
 import { ChevronDown, ChevronUp, Trophy, Users, Coins, RefreshCw, Zap, LogIn } from 'lucide-react';
+import { FieldStrip, DetailGrid, DetailGroup, DetailRow } from '@/components/InfoDetails';
 import { cn } from "@/lib/utils";
 import { isUnlimited } from '@/lib/entryLimits';
 import { gameIsOver, winnerOf } from '@/lib/gameOver';
@@ -13,14 +14,6 @@ import { bountyTakeFor } from '@/lib/resultStats';
 import { withNormalisedPayouts } from '@/lib/payoutTemplates';
 import { seasonLine } from '@/lib/seasonProgress';
 
-function DetailRow({ label, value, highlight }: { label: string; value: string | number; highlight?: boolean }) {
-  return (
-    <div className={cn("flex items-center justify-between font-mono py-0.5 text-xs", highlight && "font-semibold")}>
-      <span className={cn("font-sans", highlight ? "text-foreground" : "text-muted-foreground")}>{label}</span>
-      <span className={highlight ? "text-primary" : ""}>{value}</span>
-    </div>
-  );
-}
 
 export default function ParticipantTournamentInfoCard({ tournament }: { tournament: any }) {
   const [isExpanded, setIsExpanded] = useState(true);
@@ -67,17 +60,23 @@ export default function ParticipantTournamentInfoCard({ tournament }: { tourname
         {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Trophy className="h-4 w-4 text-orange-400" />
+            <Trophy className="h-4 w-4 text-primary" />
             <span className="text-sm font-semibold text-foreground uppercase tracking-wide">Tournament Info</span>
           </div>
-          <button onClick={() => setIsExpanded(v => !v)}>
+          <button
+              type="button"
+              onClick={() => setIsExpanded(v => !v)}
+              aria-expanded={isExpanded}
+              aria-label={isExpanded ? 'Collapse tournament info' : 'Expand tournament info'}
+              className="-m-2 flex h-9 w-9 items-center justify-center rounded-md hover:bg-muted/50"
+            >
             {isExpanded
               ? <ChevronUp className="h-4 w-4 text-muted-foreground" />
               : <ChevronDown className="h-4 w-4 text-muted-foreground" />}
           </button>
         </div>
         {isLeagueMode && gameNumber != null && (
-          <span className="text-xs font-medium text-orange-400 mt-1 block">
+          <span className="text-xs font-medium text-primary mt-1 block">
             {seasonLine({ seasonName, gameNumber, numberOfGames: totalGames })}
           </span>
         )}
@@ -87,43 +86,30 @@ export default function ParticipantTournamentInfoCard({ tournament }: { tourname
 
             {/* Winner */}
             {winner && (
-              <div className="p-3 rounded-lg bg-yellow-500/10 border border-yellow-500/30 text-center">
-                <div className="text-yellow-400 font-bold text-lg flex items-center justify-center gap-2">
+              <div className="p-3 rounded-lg bg-gold/10 border border-gold/30 text-center">
+                <div className="text-gold font-bold text-lg flex items-center justify-center gap-2">
                   <Trophy className="h-5 w-5" />
                   {winner.name}
                 </div>
-                <div className="text-xs text-yellow-300/70 mt-0.5">Tournament Winner</div>
+                <div className="text-xs text-gold mt-0.5">Tournament Winner</div>
               </div>
             )}
 
-            {/* Stat tiles */}
-            <div className="flex gap-2">
-              <div className="flex-1 bg-background/30 rounded-lg px-3 py-2.5 text-center">
-                <div className="font-bold font-mono text-lg text-teal-400">{field.active}</div>
-                <div className="text-xs text-muted-foreground mt-0.5">
-                  {field.eliminated > 0 ? `of ${players.length} active` : 'players'}
-                </div>
-              </div>
-              {pool > 0 && (
-                <div className="flex-1 bg-background/30 rounded-lg px-3 py-2.5 text-center">
-                  <div className="font-bold font-mono text-lg text-orange-400">{sym}{pool.toLocaleString()}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">prize pool</div>
-                </div>
-              )}
-              {field.averageStack > 0 && (
-                <div className="flex-1 bg-background/30 rounded-lg px-3 py-2.5 text-center">
-                  <div className="font-bold font-mono text-lg text-orange-400">{shortChips(field.averageStack)}</div>
-                  <div className="text-xs text-muted-foreground mt-0.5">avg stack</div>
-                </div>
-              )}
-            </div>
+            {/* The headline figures, as an inline strip rather than three boxes. */}
+            <FieldStrip
+              items={[
+                { value: field.active, label: field.eliminated > 0 ? `of ${players.length} active` : 'players' },
+                pool > 0 && { value: `${sym}${pool.toLocaleString()}`, label: 'prize pool', tone: 'money' },
+                field.averageStack > 0 && { value: shortChips(field.averageStack), label: 'avg stack' },
+              ]}
+            />
 
             {/* Payouts */}
             {p.manualPayouts && p.manualPayouts.length > 0 && pool > 0 && (
               <div>
                 <div className="flex items-center gap-2 mb-2">
-                  <Trophy className="h-3.5 w-3.5 text-yellow-400" />
-                  <span className="text-xs font-semibold uppercase tracking-wide text-yellow-400">Payouts</span>
+                  <Trophy className="h-3.5 w-3.5 text-gold" />
+                  <span className="text-xs font-semibold uppercase tracking-wide text-gold">Payouts</span>
                 </div>
                 <div className="space-y-1.5">
                   {p.manualPayouts.map((po: any, i: number) => {
@@ -140,13 +126,13 @@ export default function ParticipantTournamentInfoCard({ tournament }: { tourname
                     return (
                       <div key={i} className={cn(
                         "flex items-center justify-between rounded-lg px-3 py-2",
-                        i === 0 ? "bg-yellow-500/10 border border-yellow-500/20"
-                        : i === 1 ? "bg-gray-400/10 border border-gray-400/20"
+                        i === 0 ? "bg-gold/10 border border-gold/20"
+                        : i === 1 ? "bg-silver/10 border border-silver/20"
                         : "bg-background/20"
                       )}>
                         <div className="flex items-center gap-2 text-sm">
                           <span className={cn("font-semibold w-7",
-                            i === 0 ? "text-yellow-400" : i === 1 ? "text-gray-300" : i === 2 ? "text-amber-600" : "text-muted-foreground"
+                            i === 0 ? "text-gold" : i === 1 ? "text-silver" : i === 2 ? "text-bronze" : "text-muted-foreground"
                           )}>
                             {ordinal(i + 1)}
                           </span>
@@ -155,7 +141,7 @@ export default function ParticipantTournamentInfoCard({ tournament }: { tourname
                             : <span className="text-muted-foreground">{po.percentage}%</span>}
                         </div>
                         <div className="text-right">
-                          <span className="font-mono font-bold text-green-400 text-sm">{sym}{total.toLocaleString()}</span>
+                          <span className="font-mono font-bold text-money text-sm">{sym}{total.toLocaleString()}</span>
                           {bountyBonus > 0 && (
                             <div className="text-xs text-muted-foreground">{sym}{amount} + {sym}{bountyBonus} bounty</div>
                           )}
@@ -167,103 +153,62 @@ export default function ParticipantTournamentInfoCard({ tournament }: { tourname
               </div>
             )}
 
-            {/* 2×2 stat grid */}
-            <div className="border-t border-border/20 pt-3">
-              <div className="grid grid-cols-2 gap-2">
+            {/* The night's details, as plain groups (components/InfoDetails), the
+                same component the director's card draws. */}
+            <DetailGrid>
+              <DetailGroup icon={Users} title="Players">
+                <DetailRow label="Registered" value={players.length} />
+                <DetailRow label="Active" value={field.active} />
+                {field.eliminated > 0 && <DetailRow label="Eliminated" value={field.eliminated} />}
+              </DetailGroup>
 
-                {/* Players */}
-                <div className="rounded-lg border border-teal-400/20 bg-teal-400/5 p-3">
-                  <div className="flex items-center gap-1.5 mb-2">
-                    <Users className="h-3.5 w-3.5 text-teal-400" />
-                    <span className="text-xs font-semibold uppercase tracking-wide text-teal-400">Players</span>
-                  </div>
-                  <DetailRow label="Registered" value={players.length} />
-                  <DetailRow label="Active" value={field.active} />
-                  {field.eliminated > 0 && <DetailRow label="Eliminated" value={field.eliminated} />}
-                </div>
+              <DetailGroup icon={Coins} title="Prize Pool">
+                <DetailRow label={`Buy-in ×${players.length}`} value={`${sym}${(buyIn * players.length).toLocaleString()}`} />
+                {totalRebuys > 0 && <DetailRow label={`Rebuys (${totalRebuys}×)`} value={`${sym}${(rebuyAmt * totalRebuys).toLocaleString()}`} />}
+                {/* The pool counts every re-entry at the buy-in; without this line the
+                    breakdown did not add up to its own total (October audit, M17). */}
+                {totalReEntries > 0 && <DetailRow label={`Re-entries (${totalReEntries}×)`} value={`${sym}${(buyIn * totalReEntries).toLocaleString()}`} />}
+                {totalAddons > 0 && <DetailRow label={`Add-ons (${totalAddons}×)`} value={`${sym}${(addonAmt * totalAddons).toLocaleString()}`} />}
+                {rake > 0 && <DetailRow label={`House fee${rakeType === 'percentage' ? ` (${rakePct}%)` : ''}`} value={`${sym}${rake.toLocaleString()}`} />}
+                <DetailRow label="Total" value={`${sym}${pool.toLocaleString()}`} highlight />
+              </DetailGroup>
 
-                {/* Prize Pool */}
-                <div className="rounded-lg border border-orange-400/20 bg-orange-400/5 p-3">
-                  <div className="flex items-center gap-1.5 mb-2">
-                    <Coins className="h-3.5 w-3.5 text-orange-400" />
-                    <span className="text-xs font-semibold uppercase tracking-wide text-orange-400">Prize Pool</span>
-                  </div>
-                  <DetailRow label={`Buy-in ×${players.length}`} value={`${sym}${(buyIn * players.length).toLocaleString()}`} />
-                  {totalRebuys > 0 && <DetailRow label={`Rebuys (${totalRebuys}×)`} value={`${sym}${(rebuyAmt * totalRebuys).toLocaleString()}`} />}
-                  {/* The pool counts every re-entry at the buy-in; without this line the
-                      breakdown did not add up to its own total (October audit, M17). */}
-                  {totalReEntries > 0 && <DetailRow label={`Re-entries (${totalReEntries}×)`} value={`${sym}${(buyIn * totalReEntries).toLocaleString()}`} />}
-                  {totalAddons > 0 && <DetailRow label={`Add-ons (${totalAddons}×)`} value={`${sym}${(addonAmt * totalAddons).toLocaleString()}`} />}
-                  {rake > 0 && <DetailRow label={`House fee${rakeType === 'percentage' ? ` (${rakePct}%)` : ''}`} value={`${sym}${rake.toLocaleString()}`} />}
-                  <DetailRow label="Total" value={`${sym}${pool.toLocaleString()}`} highlight />
-                </div>
+              <DetailGroup icon={Zap} title="Chips">
+                <DetailRow label="Starting Stack" value={startChips.toLocaleString()} />
+                {field.averageStack > 0 && <DetailRow label="Average Stack" value={field.averageStack.toLocaleString()} highlight />}
+              </DetailGroup>
 
-                {/* Chips */}
-                <div className={cn(
-                  "rounded-lg border border-orange-400/20 bg-orange-400/5 p-3",
-                  !p.allowRebuys && "col-span-2"
-                )}>
-                  <div className="flex items-center gap-1.5 mb-2">
-                    <Zap className="h-3.5 w-3.5 text-orange-400" />
-                    <span className="text-xs font-semibold uppercase tracking-wide text-orange-400">Chips</span>
-                  </div>
-                  <DetailRow label="Starting Stack" value={startChips.toLocaleString()} />
-                  {field.averageStack > 0 && <DetailRow label="Average Stack" value={field.averageStack.toLocaleString()} highlight />}
-                </div>
+              {p.allowRebuys && (
+                <DetailGroup icon={RefreshCw} title="Rebuys">
+                  <DetailRow label="Cost" value={`${sym}${p.rebuyAmount || 0}`} />
+                  <DetailRow label="Chips" value={(p.rebuyChips || 10000).toLocaleString()} />
+                  <DetailRow label="Used" value={totalRebuys} />
+                </DetailGroup>
+              )}
 
-                {/* Rebuys */}
-                {p.allowRebuys && (
-                  <div className="rounded-lg border border-orange-400/20 bg-orange-400/5 p-3">
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <RefreshCw className="h-3.5 w-3.5 text-orange-400" />
-                      <span className="text-xs font-semibold uppercase tracking-wide text-orange-400">Rebuys</span>
-                    </div>
-                    <DetailRow label="Cost" value={`${sym}${p.rebuyAmount || 0}`} />
-                    <DetailRow label="Chips" value={(p.rebuyChips || 10000).toLocaleString()} />
-                    <DetailRow label="Used" value={totalRebuys} />
-                  </div>
-                )}
+              {p.allowReEntry && (
+                <DetailGroup icon={LogIn} title="Re-entries">
+                  <DetailRow label="Cost" value={`${sym}${p.rebuyAmount || buyIn}`} />
+                  {!isUnlimited(p.maxReEntries) && <DetailRow label="Max / player" value={p.maxReEntries} />}
+                  <DetailRow label="Used" value={totalReEntries} />
+                </DetailGroup>
+              )}
 
-                {/* Re-entries */}
-                {p.allowReEntry && (
-                  <div className="rounded-lg border border-orange-400/20 bg-orange-400/5 p-3 col-span-2">
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <LogIn className="h-3.5 w-3.5 text-orange-400" />
-                      <span className="text-xs font-semibold uppercase tracking-wide text-orange-400">Re-entries</span>
-                    </div>
-                    <DetailRow label="Cost" value={`${sym}${p.rebuyAmount || buyIn}`} />
-                    {!isUnlimited(p.maxReEntries) && <DetailRow label="Max / player" value={p.maxReEntries} />}
-                    <DetailRow label="Used" value={totalReEntries} />
-                  </div>
-                )}
+              {p.allowAddons && (
+                <DetailGroup icon={Coins} title="Add-ons">
+                  <DetailRow label="Cost" value={`${sym}${p.addonAmount || 0}`} />
+                  <DetailRow label="Chips" value={(p.addonChips || 10000).toLocaleString()} />
+                  <DetailRow label="Used" value={totalAddons} />
+                </DetailGroup>
+              )}
 
-                {/* Add-ons */}
-                {p.allowAddons && (
-                  <div className="rounded-lg border border-orange-400/20 bg-orange-400/5 p-3 col-span-2">
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <Coins className="h-3.5 w-3.5 text-teal-400" />
-                      <span className="text-xs font-semibold uppercase tracking-wide text-teal-400">Add-ons</span>
-                    </div>
-                    <DetailRow label="Cost" value={`${sym}${p.addonAmount || 0}`} />
-                    <DetailRow label="Chips" value={(p.addonChips || 10000).toLocaleString()} />
-                    <DetailRow label="Used" value={totalAddons} />
-                  </div>
-                )}
-
-                {/* Bounties */}
-                {p.enableBounties && p.bountyAmount > 0 && (
-                  <div className="rounded-lg border border-yellow-400/20 bg-yellow-400/5 p-3 col-span-2">
-                    <div className="flex items-center gap-1.5 mb-2">
-                      <Trophy className="h-3.5 w-3.5 text-yellow-400" />
-                      <span className="text-xs font-semibold uppercase tracking-wide text-yellow-400">Bounties</span>
-                    </div>
-                    <DetailRow label="Type" value={p.bountyType === 'progressive' ? 'Progressive (PKO)' : 'Standard'} />
-                    <DetailRow label="Bounty" value={`${sym}${p.bountyAmount || 0}`} />
-                  </div>
-                )}
-
-              </div>
-            </div>
+              {p.enableBounties && p.bountyAmount > 0 && (
+                <DetailGroup icon={Trophy} title="Bounties">
+                  <DetailRow label="Type" value={p.bountyType === 'progressive' ? 'Progressive (PKO)' : 'Standard'} />
+                  <DetailRow label="Bounty" value={`${sym}${p.bountyAmount || 0}`} />
+                </DetailGroup>
+              )}
+            </DetailGrid>
 
           </div>
         )}

@@ -670,7 +670,7 @@ export function LeagueSettingsDialog({ children, open: controlledOpen, onOpenCha
                             </Fragment>
                           ))}
                         </div>
-                        <p className="text-caption text-muted-foreground/70 mt-2">
+                        <p className="text-caption text-muted-foreground mt-2">
                           The four named are the ones the ready-mades use; anything else on JavaScript's
                           Math works too.
                         </p>
@@ -690,7 +690,7 @@ export function LeagueSettingsDialog({ children, open: controlledOpen, onOpenCha
                             <div className="flex-1 min-w-0">
                               <div className="font-medium text-label">{preset.name}</div>
                               <div className="text-caption text-muted-foreground">{preset.summary}</div>
-                              <div className="text-caption text-muted-foreground/60 mt-0.5">
+                              <div className="text-caption text-muted-foreground mt-0.5">
                                 {preset.bestFor}
                               </div>
                             </div>

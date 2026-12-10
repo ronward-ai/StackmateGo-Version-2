@@ -78,6 +78,18 @@
   --data-positive: 140 70% 50%;
   --data-negative: 0 75% 60%;
   --grid-header: 210 15% 18%;
+
+  /* The app's SEMANTIC tones, named for what they mean (December audit).
+     They were spelled as raw Tailwind hues at each call site, and the two
+     Tournament Info cards kept matching copies by hand. Money is the Won
+     column's green; gold/silver/bronze are the Payouts panel's podium (see
+     RankLabel); clock is the timer's teal, which is the clock's and not the
+     brand's. Orange stays --primary, the one accent. */
+  --money: 142 69% 58%;
+  --gold: 48 96% 53%;
+  --silver: 216 12% 84%;
+  --bronze: 32 95% 44%;
+  --clock: 172 66% 50%;
 }
 
 @layer base {
@@ -601,42 +613,10 @@
     color: hsl(var(--foreground));
   }
 
-  /* Blind levels button styling */
-  .btn-add-level {
-    background: linear-gradient(135deg, rgba(34, 197, 94, 0.12) 0%, rgba(34, 197, 94, 0.06) 100%) !important;
-    color: rgb(52, 211, 153) !important;
-    border-color: rgba(34, 197, 94, 0.3) !important;
-    box-shadow: 0 2px 8px rgba(34, 197, 94, 0.15) !important;
-  }
-
-  .btn-add-level:hover {
-    background: linear-gradient(135deg, rgba(34, 197, 94, 0.18) 0%, rgba(34, 197, 94, 0.10) 100%) !important;
-    box-shadow: 0 4px 12px rgba(34, 197, 94, 0.2) !important;
-  }
-
-  .btn-add-break {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0.06) 100%) !important;
-    color: rgb(251, 191, 36) !important;
-    border-color: rgba(245, 158, 11, 0.3) !important;
-    box-shadow: 0 2px 8px rgba(245, 158, 11, 0.15) !important;
-  }
-
-  .btn-add-break:hover {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(245, 158, 11, 0.10) 100%) !important;
-    box-shadow: 0 4px 12px rgba(245, 158, 11, 0.2) !important;
-  }
-
-  .btn-add-antes {
-    background: linear-gradient(135deg, rgba(147, 51, 234, 0.12) 0%, rgba(147, 51, 234, 0.06) 100%) !important;
-    color: rgb(196, 181, 253) !important;
-    border-color: rgba(147, 51, 234, 0.3) !important;
-    box-shadow: 0 2px 8px rgba(147, 51, 234, 0.15) !important;
-  }
-
-  .btn-add-antes:hover {
-    background: linear-gradient(135deg, rgba(147, 51, 234, 0.18) 0%, rgba(147, 51, 234, 0.10) 100%) !important;
-    box-shadow: 0 4px 12px rgba(147, 51, 234, 0.2) !important;
-  }
+  /* The Levels tab's Add Level / Add Break / Add Antes were green, yellow and
+     purple gradients (.btn-add-level, -break, -antes): three hues for three
+     sibling actions, encoding nothing. Removed in the December audit; they are
+     plain outline buttons now and the icons carry the difference. */
 
   /* Player add button styling to match main navigation tabs */
 
@@ -1012,7 +992,7 @@ button:active:not(:disabled), [role="button"]:active:not(:disabled) {
   /* Prose, so it gets the body step rather than the label step everything else
      was set in. An empty state is the one place the app actually explains
      itself. */
-  @apply text-body text-muted-foreground/70 max-w-xs;
+  @apply text-body text-muted-foreground max-w-xs;
 }
 
 /* Standardized Section Gaps */
@@ -1281,3 +1261,16 @@ button:active:not(:disabled), [role="button"]:active:not(:disabled) {
 @media (prefers-reduced-motion: reduce) {
   .animate-shake { animation: none; }
 }
+
+/* Looping attention animations stop for anyone who has asked for less motion
+   (December audit). A ping or pulse beside the clock runs all night; the state
+   it marks is also said in words or colour, so nothing is lost. Spinners keep
+   turning, since a still spinner reads as a hang. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-ping,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none;
+  }
+}
+

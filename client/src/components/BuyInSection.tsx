@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Coins, Trophy, RefreshCw, Plus, Zap, CircleDollarSign, Check, AlertTriangle } from "lucide-react";
+import { Coins, Trophy, RefreshCw, Plus, Zap, CircleDollarSign, Check, AlertTriangle, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BuyInSectionProps {
@@ -20,15 +20,21 @@ interface BuyInSectionProps {
   templateActions?: React.ReactNode;
 }
 
+// The label a FieldRow gives the NumberInput inside it. The row drew a
+// <Label> with no htmlFor, so a screen reader announced every field as a bare
+// "edit text" (December audit). The row mints an id and the input takes it.
+const FieldIdContext = React.createContext<string | undefined>(undefined);
+
 // Reusable field row for consistent label + input layout
 function FieldRow({ label, children, hint }: { label: string; children: React.ReactNode; hint?: string }) {
+  const id = React.useId();
   return (
     <div className="flex items-center justify-between gap-4">
       <div className="flex-1 min-w-0">
-        <Label className="text-sm font-medium text-foreground">{label}</Label>
+        <Label htmlFor={id} className="text-sm font-medium text-foreground">{label}</Label>
         {hint && <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>}
       </div>
-      <div className="flex-shrink-0">{children}</div>
+      <div className="flex-shrink-0"><FieldIdContext.Provider value={id}>{children}</FieldIdContext.Provider></div>
     </div>
   );
 }
@@ -68,6 +74,7 @@ function NumberInput({
   min?: number; max?: number; step?: number;
   placeholder?: string; prefix?: string; suffix?: string; className?: string;
 }) {
+  const rowId = React.useContext(FieldIdContext);
   const [display, setDisplay] = useState(value === 0 ? '' : String(value));
 
   // Sync display when parent drives a new value (e.g. template loaded)
@@ -81,7 +88,7 @@ function NumberInput({
     <div className="flex items-center gap-1.5">
       {prefix && <span className="text-sm font-medium text-muted-foreground w-6 text-right">{prefix}</span>}
       <Input
-        id={id}
+        id={id ?? rowId}
         type="text"
         inputMode="numeric"
         pattern="[0-9]*"
@@ -426,13 +433,13 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
               </FieldRow>
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">Rebuy Period</Label>
+                  <Label htmlFor="rebuyPeriod" className="text-xs text-muted-foreground mb-1 block">Rebuy Period</Label>
                   {/* min 0: zero is how "all game" is said, the same as the cap. */}
-                  <NumberInput value={rebuyPeriodLevels} onChange={setRebuyPeriodLevels} suffix="lvls" min={0} placeholder="∞" />
+                  <NumberInput id="rebuyPeriod" value={rebuyPeriodLevels} onChange={setRebuyPeriodLevels} suffix="lvls" min={0} placeholder="∞" />
                 </div>
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">Max Rebuys</Label>
-                  <NumberInput value={maxRebuys} onChange={setMaxRebuys} placeholder="∞" />
+                  <Label htmlFor="maxRebuys" className="text-xs text-muted-foreground mb-1 block">Max Rebuys</Label>
+                  <NumberInput id="maxRebuys" value={maxRebuys} onChange={setMaxRebuys} placeholder="∞" />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -499,12 +506,12 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
             <SubSection color="blue">
               <div className="grid grid-cols-2 gap-4">
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">Re-entry Period</Label>
-                  <NumberInput value={reEntryPeriodLevels} onChange={setReEntryPeriodLevels} suffix="lvls" min={0} placeholder="∞" />
+                  <Label htmlFor="reEntryPeriod" className="text-xs text-muted-foreground mb-1 block">Re-entry Period</Label>
+                  <NumberInput id="reEntryPeriod" value={reEntryPeriodLevels} onChange={setReEntryPeriodLevels} suffix="lvls" min={0} placeholder="∞" />
                 </div>
                 <div>
-                  <Label className="text-xs text-muted-foreground mb-1 block">Max Re-entries</Label>
-                  <NumberInput value={maxReEntries} onChange={setMaxReEntries} placeholder="∞" />
+                  <Label htmlFor="maxReEntries" className="text-xs text-muted-foreground mb-1 block">Max Re-entries</Label>
+                  <NumberInput id="maxReEntries" value={maxReEntries} onChange={setMaxReEntries} placeholder="∞" />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -630,11 +637,11 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
               return (
                 <div key={i} className="flex items-center gap-3">
                   {i === 0 ? (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full w-10 text-center shrink-0" style={{ background: 'rgba(255,215,0,0.15)', color: '#FFD700', border: '1px solid rgba(255,215,0,0.4)' }}>{label}</span>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full w-10 text-center  border bg-gold/15 text-gold border-gold/40 shrink-0">{label}</span>
                   ) : i === 1 ? (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full w-10 text-center shrink-0" style={{ background: 'rgba(192,192,192,0.15)', color: '#C0C0C0', border: '1px solid rgba(192,192,192,0.4)' }}>{label}</span>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full w-10 text-center  border bg-silver/15 text-silver border-silver/40 shrink-0">{label}</span>
                   ) : i === 2 ? (
-                    <span className="text-xs font-bold px-2 py-0.5 rounded-full w-10 text-center shrink-0" style={{ background: 'rgba(205,127,50,0.15)', color: '#CD7F32', border: '1px solid rgba(205,127,50,0.4)' }}>{label}</span>
+                    <span className="text-xs font-bold px-2 py-0.5 rounded-full w-10 text-center  border bg-bronze/15 text-bronze border-bronze/40 shrink-0">{label}</span>
                   ) : (
                     <span className="text-sm font-medium w-10 text-muted-foreground shrink-0">{label}</span>
                   )}
@@ -651,6 +658,7 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
                         setManualPayouts(newPayouts);
                       }}
                       onFocus={(e) => e.target.select()}
+                      aria-label={`${label} place, percentage of the pool`}
                       className="h-9 w-20 text-right"
                     />
                     <span className="text-sm text-muted-foreground">%</span>
@@ -665,9 +673,10 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
                       variant="ghost"
                       size="sm"
                       onClick={() => setManualPayouts(manualPayouts.filter((_, j) => j !== i).map((p, j) => ({ ...p, position: j + 1 })))}
+                      aria-label={`Remove ${label} place`}
                       className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
                     >
-                      ×
+                      <X className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   )}
                 </div>

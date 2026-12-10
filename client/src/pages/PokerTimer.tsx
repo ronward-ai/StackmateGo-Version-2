@@ -1618,7 +1618,7 @@ function PokerTimerInner({
         clock={timerOffscreen ? tournament.formatTime() : null}
         levelLabel={timerOffscreen ? levelLabel : null}
       />
-      <div className="container mx-auto px-4 py-3 sm:py-6 max-w-4xl">
+      <main className="container mx-auto px-4 py-3 sm:py-6 max-w-4xl">
         {/* Header — row 1: logo + user menu | row 2: mode toggle */}
         {showSignedOutBar && (
           <div className="mb-3 rounded-xl border border-blue-500/30 bg-blue-500/10 px-4 py-3 flex items-center justify-between gap-3 flex-wrap">
@@ -1976,12 +1976,14 @@ function PokerTimerInner({
         <Card className="mb-6 card-glass rounded-xl overflow-hidden">
           <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
             {/* Row 1: title + New button */}
-            <div className="flex items-center justify-between px-4 pt-4 pb-2">
+            {/* Wraps rather than squeezes: on a phone the title broke over two
+                lines and History ran into the card's edge (December audit). */}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-2 px-4 pt-4 pb-2">
               <div className="flex items-center gap-2">
-                <Settings2 className="h-4 w-4 text-muted-foreground" />
-                <span className="text-sm font-semibold text-foreground uppercase tracking-wide">Tournament Setup</span>
+                <Settings2 className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <h2 className="whitespace-nowrap text-sm font-semibold text-foreground uppercase tracking-wide">Tournament Setup</h2>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <NightSummaryDialog log={tournament.state.nightLog} hasPlayers={tournament.state.players.length > 0} />
                 {/* Reopen to correct goes through the one way to open a game
                     (useOpenLiveGame). The console then switches to the game's
@@ -2154,9 +2156,9 @@ function PokerTimerInner({
           <p>StackMateGo &copy; {new Date().getFullYear()}</p>
           {/* Which build is live. Answers "has Railway deployed it yet?" without
               guesswork — see vite.config.ts. */}
-          <p className="text-xs opacity-40 mt-1">build {__BUILD_ID__}</p>
+          <p className="text-caption mt-1">build {__BUILD_ID__}</p>
         </footer>
-      </div>
+      </main>
     </div>
   );
 }

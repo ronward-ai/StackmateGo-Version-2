@@ -191,18 +191,24 @@ export default function ConsoleHeader({
 
             Nothing is lost under way: the clock branch below replaces this
             whole cluster once the timer card is off screen, so a phone in play
-            reads "Level 5 · 07:42" — the one thing worth that space. */}
+            reads "Level 5 · 07:42" — the one thing worth that space.
+
+            AND "REPLACES" HAS TO MEAN THE WORDMARK TOO. It stayed, so on a
+            390px phone the wordmark, the level, the clock, the chip and the
+            avatar were wider than the row, and the clock (which cannot shrink)
+            was painted over the status chip, the "Not syncing" warning
+            included (December audit). Below sm the clock branch hides it. */}
         <img
           src="/stackmatelogo.svg"
           alt="StackMate Go"
-          className="h-5 sm:h-6 w-auto flex-shrink-0"
+          className={`${showClock ? 'hidden sm:block' : ''} h-5 sm:h-6 w-auto flex-shrink-0`}
         />
         {/* The divider separates the mark from the event name, so it keeps
             that name's company and goes when it goes. */}
         <span className="hidden sm:block h-5 w-px bg-border flex-shrink-0" aria-hidden="true" />
 
         {showClock ? (
-          <div className="min-w-0 flex-1 flex items-baseline gap-2">
+          <div className="min-w-0 flex-1 flex items-baseline gap-2 overflow-hidden whitespace-nowrap">
             {levelLabel && (
               <span className="text-label text-muted-foreground whitespace-nowrap">{levelLabel}</span>
             )}

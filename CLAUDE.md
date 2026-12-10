@@ -2140,6 +2140,46 @@ reason not to add a ninth.
 Adding a tenth tint, or a `.btn-*` gradient class, is how both of these grew the first time. If a new
 colour is genuinely needed, it needs a reason that survives being written down here.
 
+### The December audit of the console, and the floor it set
+
+`/impeccable audit` scored the console and the player view 12/20. What changed, and the rule each
+leaves behind:
+
+- **The app bar's clock covered the status chip on a phone.** The clock branch kept the wordmark,
+  so wordmark + level + clock + chip + avatar was wider than 390px and the clock (which cannot
+  shrink) was painted over the chip, the "Not syncing" warning included. Below `sm` the clock branch
+  hides the wordmark, and the clock clips rather than spills. `ConsoleHeader.test.tsx` pins it.
+- **Muted text is muted, never faded.** The clock's labels were `text-muted-foreground/45` and `/60`
+  (2.3 to 3.2:1) on every screen, the build tag `opacity-40` (2.2:1), the empty-state copy `/70`.
+  All are plain `text-muted-foreground` now. Fading by opacity is how low contrast gets in.
+- **Every icon-only control has a name**: remove player (`Remove Amy`), delete level, remove payout
+  place, rename table, clear branding, load/delete template, and the collapse chevrons (`aria-expanded`
+  too, and 36px rather than 16). A `×` glyph is never an icon: they are lucide `X`, `aria-hidden`.
+- **Every field has a label a screen reader can say.** `LevelInput` REQUIRES `label`
+  (`Level 3 big blind`); `BuyInSection`'s `FieldRow` mints an id and its `NumberInput` takes it
+  through context; payout percentages, the player name box and the notes are labelled.
+- **Landmarks and headings.** The console, the player view and the check-in page wrap their content
+  in `<main>`; `CardTitle` renders an `h3` (it was a `div`), and Tournament Setup is an `h2`.
+- **Semantic colour tokens**: `money`, `gold`, `silver`, `bronze`, `clock` in `index.css` and
+  `tailwind.config.ts`. The two Tournament Info cards and the payout editor use them; reach for them
+  instead of `green-400` / `yellow-400` / `teal-400`. Orange stays `primary`.
+- **One accent.** Share Live was `bg-blue-600`; it is the default (orange) button. The Levels tab's
+  green / yellow / purple `.btn-add-*` gradients are deleted; they are outline buttons, 44px tall on
+  a phone, as are the level rows and their delete buttons.
+- **Tournament Info is a list, not tiles.** `components/InfoDetails.tsx` (`FieldStrip`,
+  `DetailGrid`, `DetailGroup`, `DetailRow`) is the one implementation both Info cards draw: the
+  headline figures as an inline strip, the details as plain groups. They were tinted, bordered tiles
+  in the card, kept by hand in two files.
+- **Looping animation stops under reduced motion** (`animate-ping` / `-pulse` / `-bounce`, one rule
+  at the end of `index.css`); spinners keep turning.
+
+Measured in the devstub at 1280 and 390 with a populated game: no unnamed buttons or unlabelled fields
+left beyond correctly `label for`-labelled checkboxes, no contrast finding from the detector, no
+horizontal scroll, `<main>` on every tab. Five mutants on the new tests are caught. **Still open, by
+design or deferred:** the timer's piping frame wraps a card (the frame IS the progress ring), the
+console's grid background, and about 380 raw palette classes outside the two Info cards, to move onto
+the tokens as those components are touched.
+
 ### One clock, drawn by `TimerFace`
 
 The director's console and the participant view render the SAME timer — frame, digits, blinds, ante —

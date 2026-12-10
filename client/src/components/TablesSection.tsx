@@ -551,9 +551,10 @@ export default function TablesSection({ tournament, finalTablePromptOpen = false
                         <Button
                           size="sm" variant="ghost"
                           onClick={() => { setEditingTableIndex(tableIndex); setEditTableName(tableNames[tableIndex]); }}
-                          className="h-6 w-6 p-0 text-orange-300/50 hover:text-orange-300 flex-shrink-0"
+                          aria-label={`Rename ${tableNames[tableIndex] || `Table ${tableIndex + 1}`}`}
+                          className="h-8 w-8 p-0 text-muted-foreground hover:text-foreground flex-shrink-0"
                         >
-                          <Pencil size={11} />
+                          <Pencil size={13} aria-hidden="true" />
                         </Button>
                         {/* Break table — only when ≥2 tables have active players */}
                         {(() => {

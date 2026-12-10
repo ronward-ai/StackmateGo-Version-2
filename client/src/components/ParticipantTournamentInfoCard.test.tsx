@@ -58,3 +58,32 @@ describe('ParticipantTournamentInfoCard payouts', () => {
     expect(screen.getAllByText('£14').length).toBeGreaterThan(0);
   });
 });
+
+// December audit: the details were tinted, bordered tiles inside the card, with
+// a hand-kept copy in the director's card; and the collapse control was a bare
+// 16px icon with no name.
+describe('ParticipantTournamentInfoCard structure', () => {
+  const doc = {
+    players: [{ id: 'a', name: 'Amy', isActive: true }, { id: 'b', name: 'Bob', isActive: true }],
+    prizeStructure: { buyIn: 10, allowRebuys: true, manualPayouts: [{ position: 1, percentage: 100 }] },
+    settings: { currency: '£' },
+  };
+
+  it('draws the details as groups, not tiles in a card', () => {
+    const { container } = render(<ParticipantTournamentInfoCard tournament={doc} />);
+    expect(screen.getByRole('heading', { name: 'Prize Pool' })).toBeTruthy();
+    expect(container.querySelectorAll('[class*="-400/5"]').length).toBe(0);
+  });
+
+  it('names the collapse control and says whether it is open', () => {
+    render(<ParticipantTournamentInfoCard tournament={doc} />);
+    const btn = screen.getByRole('button', { name: 'Collapse tournament info' });
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('spells money in the money token, not a raw hue', () => {
+    const { container } = render(<ParticipantTournamentInfoCard tournament={doc} />);
+    expect(container.querySelector('.text-money')).toBeTruthy();
+    expect(container.innerHTML).not.toMatch(/(text|bg|border)-(yellow|gray|amber|green|teal|orange)-\d/);
+  });
+});

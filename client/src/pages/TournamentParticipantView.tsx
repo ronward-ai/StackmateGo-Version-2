@@ -398,7 +398,7 @@ function TournamentParticipantView() {
        director runs — and it flashed on load, because the loading branch below
        already used bg-background. */
     <div className="min-h-screen bg-background text-foreground font-sans overflow-auto">
-      <div className="container mx-auto px-4 py-6 max-w-4xl">
+      <main className="container mx-auto px-4 py-6 max-w-4xl">
         {/* Header Section */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -687,7 +687,7 @@ function TournamentParticipantView() {
         <footer className="mt-8 text-center text-muted-foreground text-sm py-4">
           <p>StackMate Go &copy; {new Date().getFullYear()}</p>
         </footer>
-      </div>
+      </main>
 
     </div>
   );

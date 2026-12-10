@@ -451,6 +451,7 @@ export default function PlayerSection({ tournament, failsafeFor = null, isLeague
                 onChange={(e) => setPlayerName(e.target.value)}
                 onKeyPress={handleKeyPress}
                 placeholder="Enter player name..."
+                aria-label="Player name"
                 className="w-full px-3 py-3 text-base focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:border-primary"
               />
 
@@ -684,9 +685,10 @@ export default function PlayerSection({ tournament, failsafeFor = null, isLeague
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="text-red-400 hover:text-red-300 hover:bg-red-900/20 w-8 h-8 p-0"
+                              aria-label={`Remove ${player.name}`}
+                              className="text-destructive hover:text-destructive hover:bg-destructive/10 w-8 h-8 p-0"
                             >
-                              <X className="h-4 w-4" />
+                              <X className="h-4 w-4" aria-hidden="true" />
                             </Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>

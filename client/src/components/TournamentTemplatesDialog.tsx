@@ -128,6 +128,7 @@ export default function TournamentTemplatesDialog({
                         size="icon"
                         onClick={() => handleLoad(template)}
                         title="Load template"
+                        aria-label={`Load ${template.name}`}
                       >
                         <Download className="h-4 w-4" />
                       </Button>
@@ -137,6 +138,7 @@ export default function TournamentTemplatesDialog({
                         className="text-destructive"
                         onClick={() => template.id && handleDelete(template.id)}
                         title="Delete template"
+                        aria-label={`Delete ${template.name}`}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

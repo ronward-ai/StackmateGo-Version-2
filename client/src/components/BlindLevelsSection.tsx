@@ -28,7 +28,7 @@ import {
   Select, SelectContent, SelectItem,
   SelectTrigger, SelectValue
 } from "@/components/ui/select";
-import { ListOrdered, Coffee, Coins, Plus, Clock, Save, BookmarkPlus, Layers, Wand2 } from "lucide-react";
+import { ListOrdered, Coffee, Coins, Plus, Clock, Save, BookmarkPlus, Layers, Wand2, X } from "lucide-react";
 
 interface BlindLevelsSectionProps {
   tournament: ReturnType<typeof import('@/hooks/useTournament').useTournament>;
@@ -45,14 +45,18 @@ const TEMPLATES: Record<string, { label: string; duration: number; blinds: [numb
 
 // Compact editable number cell for the blind levels table
 function LevelInput({
-  value, onChange, onBlur, disabled, min = 0
+  value, onChange, onBlur, disabled, min = 0, label
 }: {
   value: number; onChange: (v: number) => void;
   onBlur?: (v: number) => void; disabled?: boolean; min?: number;
+  /** What a screen reader announces: the column headers are visual only, so
+   *  each field names its own row and column ("Level 3 big blind"). */
+  label: string;
 }) {
   return (
     <Input
       type="text"
+      aria-label={label}
       value={value === 0 && !disabled ? '' : value.toString()}
       onChange={(e) => {
         const v = e.target.value;
@@ -69,7 +73,7 @@ function LevelInput({
       inputMode="numeric"
       pattern="[0-9]*"
       className={cn(
-        "w-full h-8 text-xs text-center px-1",
+        "w-full h-11 sm:h-8 text-sm sm:text-xs text-center px-1",
         "border-border/50 focus:border-primary",
         "[appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none",
         disabled && "opacity-30 cursor-not-allowed"
@@ -231,18 +235,18 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
 
           {/* Action buttons */}
           <div className="grid grid-cols-3 gap-2 mb-4">
-            <Button variant="outline" size="sm" className="btn-add-level gap-1.5 h-8 text-xs" onClick={addBlindLevel}>
+            <Button variant="outline" size="sm" className="gap-1.5 h-11 sm:h-8 text-xs" onClick={addBlindLevel}>
               <Plus className="h-3.5 w-3.5" />
               Add Level
             </Button>
-            <Button variant="outline" size="sm" className="btn-add-break gap-1.5 h-8 text-xs" onClick={() => setBreakDialogOpen(true)}>
+            <Button variant="outline" size="sm" className="gap-1.5 h-11 sm:h-8 text-xs" onClick={() => setBreakDialogOpen(true)}>
               <Coffee className="h-3.5 w-3.5" />
               Add Break
             </Button>
             {showAnteCol ? (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
-                  <Button variant="outline" size="sm" className="btn-add-antes gap-1.5 h-8 text-xs opacity-60 hover:opacity-100">
+                  <Button variant="outline" size="sm" className="gap-1.5 h-11 sm:h-8 text-xs text-muted-foreground">
                     <Coins className="h-3.5 w-3.5" />
                     No Antes
                   </Button>
@@ -259,7 +263,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                 </AlertDialogContent>
               </AlertDialog>
             ) : (
-              <Button variant="outline" size="sm" className="btn-add-antes gap-1.5 h-8 text-xs" onClick={() => setAntesVisible(true)}>
+              <Button variant="outline" size="sm" className="gap-1.5 h-11 sm:h-8 text-xs" onClick={() => setAntesVisible(true)}>
                 <Coins className="h-3.5 w-3.5" />
                 Add Antes
               </Button>
@@ -318,6 +322,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                       </div>
                       <div className="flex justify-center">
                         <LevelInput
+                          label="Break length in minutes"
                           value={level.duration / 60}
                           onChange={(v) => updateBlindLevel(index, { duration: v * 60 })}
                           onBlur={(v) => updateBlindLevel(index, { duration: Math.max(1, v) * 60 })}
@@ -331,9 +336,10 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                                aria-label="Delete this break"
+                                className="h-11 w-full sm:h-8 sm:w-8 p-0 text-muted-foreground hover:text-destructive"
                               >
-                                ×
+                                <X className="h-4 w-4" aria-hidden="true" />
                               </Button>
                             </AlertDialogTrigger>
                             <AlertDialogContent>
@@ -375,9 +381,9 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                       {isCurrentLevel ? (
                         <div className="flex flex-col items-center gap-0.5">
                           <div className="w-5 h-5 rounded-full bg-[rgba(20,184,166,0.25)] flex items-center justify-center">
-                            <span className="text-caption font-bold text-[#14B8A6]">{blindLevelNum}</span>
+                            <span className="text-caption font-bold text-clock">{blindLevelNum}</span>
                           </div>
-                          <span className="text-caption font-bold text-[#14B8A6] tracking-wider leading-none">NOW</span>
+                          <span className="text-caption font-bold text-clock tracking-wider leading-none">NOW</span>
                         </div>
                       ) : (
                         <span className="text-xs text-muted-foreground text-center">{blindLevelNum}</span>
@@ -387,6 +393,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                     {/* SB */}
                     <div className="flex justify-center">
                       <LevelInput
+                        label={`Level ${blindLevelNum} small blind`}
                         value={level.small}
                         onChange={(v) => updateBlindLevel(index, { small: v })}
                         onBlur={(v) => updateBlindLevel(index, { small: Math.max(1, v) })}
@@ -397,6 +404,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                     {/* BB */}
                     <div className="flex justify-center">
                       <LevelInput
+                        label={`Level ${blindLevelNum} big blind`}
                         value={level.big}
                         onChange={(v) => updateBlindLevel(index, { big: v })}
                         onBlur={(v) => updateBlindLevel(index, { big: Math.max(2, v) })}
@@ -408,6 +416,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                     {showAnteCol && (
                       <div className="flex justify-center">
                         <LevelInput
+                        label={`Level ${blindLevelNum} ante`}
                           value={level.ante || 0}
                           onChange={(v) => updateBlindLevel(index, { ante: v })}
                           onBlur={(v) => updateBlindLevel(index, { ante: Math.max(0, v) })}
@@ -419,6 +428,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                     {/* Duration */}
                     <div className="flex justify-center">
                       <LevelInput
+                        label={`Level ${blindLevelNum} minutes`}
                         value={level.duration / 60}
                         onChange={(v) => {
                           const duration = v * 60;
@@ -448,9 +458,10 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                             <Button
                               variant="ghost"
                               size="sm"
-                              className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"
+                              aria-label={`Delete level ${blindLevelNum}`}
+                              className="h-11 w-full sm:h-8 sm:w-8 p-0 text-muted-foreground hover:text-destructive"
                             >
-                              ×
+                              <X className="h-4 w-4" aria-hidden="true" />
                             </Button>
                           </AlertDialogTrigger>
                           <AlertDialogContent>

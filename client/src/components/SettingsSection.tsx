@@ -297,8 +297,9 @@ export default function SettingsSection({ tournament }: SettingsSectionProps) {
                           size="icon"
                           className="absolute top-2 right-2 h-8 w-8"
                           onClick={() => { setLogoUrl(''); setLogoError(null); }}
+                          aria-label="Remove logo"
                         >
-                          <X className="h-3 w-3" />
+                          <X className="h-3 w-3" aria-hidden="true" />
                         </Button>
                       </div>
                       <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()} className="w-full">
@@ -345,8 +346,10 @@ export default function SettingsSection({ tournament }: SettingsSectionProps) {
                       setEventName('');
                       setLogoUrl('');
                     }}
+                    aria-label="Clear branding"
+                    title="Clear branding"
                   >
-                    <X className="h-4 w-4" />
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </Button>
                 </div>
               </CardContent>
@@ -358,6 +361,7 @@ export default function SettingsSection({ tournament }: SettingsSectionProps) {
 
                 <Textarea
                   placeholder="Add tournament notes, house rules, or announcements..."
+                  aria-label="Tournament notes"
                   value={notes}
                   onChange={(e) => { setNotes(e.target.value); setNotesDirty(true); }}
                   className="min-h-[140px] text-sm resize-none border-border/30"

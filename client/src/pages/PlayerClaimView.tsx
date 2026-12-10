@@ -249,22 +249,22 @@ export default function PlayerClaimView() {
 
   if (!dataLoaded) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <main className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-muted-foreground text-sm animate-pulse">Connecting…</div>
-      </div>
+      </main>
     );
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+      <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <Card className="p-6 max-w-sm w-full text-center">
           <p className="text-destructive mb-4">{error}</p>
           <Button variant="outline" onClick={() => setLocation(`/tournament/${tournamentId}`)}>
             View as spectator
           </Button>
         </Card>
-      </div>
+      </main>
     );
   }
 
@@ -273,7 +273,7 @@ export default function PlayerClaimView() {
   if (gameIsOver(allPlayers as any)) {
     const winner = winnerOf(allPlayers as any);
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+      <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <Card className="p-6 max-w-sm w-full text-center space-y-4">
           <Trophy className="h-12 w-12 text-yellow-400 mx-auto" />
           <h1 className="text-xl font-bold">This game has finished</h1>
@@ -288,7 +288,7 @@ export default function PlayerClaimView() {
           </Button>
           <BuildTag />
         </Card>
-      </div>
+      </main>
     );
   }
 
@@ -296,7 +296,7 @@ export default function PlayerClaimView() {
   if (claimed && claimedPlayer) {
     const seat = claimedPlayer.tableAssignment || claimedPlayer.seatInfo;
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+      <main className="min-h-screen bg-background flex items-center justify-center px-4">
         <Card className="p-6 max-w-sm w-full text-center space-y-4">
           <CheckCircle2 className="h-12 w-12 text-green-500 mx-auto" />
           <h1 className="text-xl font-bold">{claimedPlayer.name}</h1>
@@ -321,12 +321,12 @@ export default function PlayerClaimView() {
           </button>
           <BuildTag />
         </Card>
-      </div>
+      </main>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background px-4 py-8 max-w-md mx-auto">
+    <main className="min-h-screen bg-background px-4 py-8 max-w-md mx-auto">
       {/* Header */}
       <div className="text-center mb-6">
         <div className="flex items-center justify-center gap-2 mb-3">
@@ -408,9 +408,9 @@ export default function PlayerClaimView() {
         <div className="mt-4 space-y-2">
           <p className="text-xs text-muted-foreground px-1">Already checked in</p>
           {alreadyClaimed.map(player => (
-            <Card key={player.id} className="p-4 flex items-center gap-3 opacity-40">
-              <CheckCircle2 className="h-4 w-4 text-green-500 flex-shrink-0" />
-              <span className="text-sm">{player.name}</span>
+            <Card key={player.id} className="p-4 flex items-center gap-3 bg-transparent">
+              <CheckCircle2 className="h-4 w-4 text-green-500 flex-shrink-0" aria-hidden="true" />
+              <span className="text-sm text-muted-foreground">{player.name}</span>
             </Card>
           ))}
         </div>
@@ -432,6 +432,6 @@ export default function PlayerClaimView() {
         </button>
         <BuildTag />
       </div>
-    </div>
+    </main>
   );
 }

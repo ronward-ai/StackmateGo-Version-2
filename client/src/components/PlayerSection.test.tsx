@@ -155,4 +155,12 @@ describe('the names Add Player offers', () => {
     expect(screen.getByLabelText('Remove Dave from recent players')).toBeTruthy();
     recent.recentPlayers = [];
   });
+
+  // December audit: the remove control on every row was an unnamed icon, so a
+  // screen reader heard "button" once per player with nothing to tell them apart.
+  it('names each remove control after its player', () => {
+    harness([p('amy'), p('bob')]);
+    expect(screen.getByRole('button', { name: 'Remove AMY' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove BOB' })).toBeTruthy();
+  });
 });
