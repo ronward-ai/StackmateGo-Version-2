@@ -350,8 +350,8 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center sm:px-12">
           <SiteHeading first="Get early access." className="mx-auto max-w-[22ch]" />
           <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
-            StackMate is open to a handful of directors while we finish up. Got a code? Put it in
-            and you are straight in.
+            We are testing StackMate with a small group of directors, free while it is in early
+            access. If you have an access code, enter it below.
           </p>
           <form
             noValidate
