@@ -128,6 +128,9 @@ export function useAuth() {
     }
 
     try { localStorage.removeItem('activeDirectorTournamentId'); } catch {}
+    // And the "try it without an account" pass (ComingSoonGate's GUEST_KEY): the
+    // next person at this device meets the front door, not the console.
+    try { localStorage.removeItem('smgo_guest'); } catch {}
     // Forget WHO was signed in, but not what they saved. Their setup stays in
     // their own bucket and is waiting for them next time; what must not survive
     // is this browser believing the next person to arrive is them, because the

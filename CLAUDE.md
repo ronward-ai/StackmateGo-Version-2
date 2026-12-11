@@ -4719,6 +4719,23 @@ says so where the field used to be, next to the same note about `name`.
 before launch arrives here. The unlock contract has not changed and must not: no
 `VITE_ACCESS_PASSWORD` means open, a correct code sets `smgo_unlocked` and the app renders instead.
 
+**After launch it is the front door for everybody not signed in** (decided December 2026). Removing
+`VITE_ACCESS_PASSWORD` used to send everyone at `/` to the console, so a visitor from a search landed
+on an empty tournament with no explanation. Now, with no code set: a signed-in director (`!user ||
+isAnonymous` is false) goes straight to the app; anybody else gets this page, whose access card reads
+**Sign in or create an account** (the app's `AuthModal`) and **Try it without an account**. The second
+sets `smgo_guest` and opens a game on this device only, the no-account tier the director chose: a full
+standalone game, no cloud save, no Go Live, no league. **Signing out clears `smgo_guest`** (`useAuth`),
+so the next person at a shared device meets the door. **Nothing renders until auth has answered**, or
+every director would see the website flash past on each visit; Firebase restores a session from the
+device, so a venue that blocks sign-in servers still opens the app for a director already signed in.
+**With a code set, nothing changed**: the code is the door and signing in does not get past it.
+Launch is therefore one step: delete the variable on Railway. QR links, the director route and Learn
+are outside the gate either way. The Free/Pro line for accounts is undecided and left as it is (Go Live
+and New Season ask `ensurePro`, which is everyone while payments are off). The devstub renders the
+signed-out case when localStorage `devstub_signed_out` is `1`. `ComingSoonGate.test.tsx` covers both
+modes; five mutants are caught.
+
 A long version of this page was written and cut the same day. Nobody reads a landing page; they scan
 one. It is a headline, one line of what it is, four feature cards, three steps of a night and the
 pictures. **Adding a paragraph here is nearly always the wrong instinct** — if something matters, it

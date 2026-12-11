@@ -6,15 +6,24 @@ import { render, screen, fireEvent } from '@testing-library/react';
  * smgo_unlocked) must survive any redesign. The password is read when the module
  * loads, so it is stubbed before a fresh import.
  */
-async function loadGate() {
+const auth = vi.hoisted(() => ({
+  state: { user: null as null | { id: string }, isAnonymous: false, isLoading: false },
+}));
+vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth.state }));
+vi.mock('@/components/AuthModal', () => ({
+  AuthModal: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>SIGN IN DIALOG</div> : null),
+}));
+
+async function loadGate(code = 'letmein') {
   vi.resetModules();
-  vi.stubEnv('VITE_ACCESS_PASSWORD', 'letmein');
+  vi.stubEnv('VITE_ACCESS_PASSWORD', code);
   return (await import('./ComingSoonGate')).default;
 }
 
 beforeEach(() => {
   localStorage.clear();
   vi.unstubAllEnvs();
+  auth.state = { user: null, isAnonymous: false, isLoading: false };
 });
 
 describe('the landing page', () => {
@@ -97,5 +106,68 @@ describe('the landing page', () => {
     const { container } = render(<Gate><div /></Gate>);
     expect(container.textContent).not.toContain('—');
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it('before launch, being signed in does not get past the code', async () => {
+    auth.state = { user: { id: 'u1' }, isAnonymous: false, isLoading: false };
+    const Gate = await loadGate();
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(screen.queryByText('THE CONSOLE')).toBeNull();
+  });
+});
+
+/*
+ * After launch there is no code, and the landing page is the front door for
+ * everybody who is not signed in: a visitor from a search must read about the
+ * app, not land on an empty console.
+ */
+describe('the front door, after launch (no access code)', () => {
+  it('shows the site to a visitor who is not signed in, with no code box', async () => {
+    const Gate = await loadGate('');
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(screen.queryByText('THE CONSOLE')).toBeNull();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Run the night.');
+    expect(screen.queryByLabelText('Access code')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Sign in or create an account' })).toBeTruthy();
+  });
+
+  it('opens the app for a signed-in director', async () => {
+    auth.state = { user: { id: 'u1' }, isAnonymous: false, isLoading: false };
+    const Gate = await loadGate('');
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(screen.getByText('THE CONSOLE')).toBeTruthy();
+  });
+
+  it('treats an anonymous session (a QR visitor) as not signed in', async () => {
+    auth.state = { user: { id: 'anon' }, isAnonymous: true, isLoading: false };
+    const Gate = await loadGate('');
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(screen.queryByText('THE CONSOLE')).toBeNull();
+  });
+
+  it('shows neither the site nor the app until auth has answered', async () => {
+    auth.state = { user: null, isAnonymous: false, isLoading: true };
+    const Gate = await loadGate('');
+    const { container } = render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(screen.queryByText('THE CONSOLE')).toBeNull();
+    expect(container.textContent).toBe('');
+  });
+
+  it('lets a visitor try it without an account, and remembers that', async () => {
+    const Gate = await loadGate('');
+    const { unmount } = render(<Gate><div>THE CONSOLE</div></Gate>);
+    fireEvent.click(screen.getByRole('button', { name: 'Try it without an account' }));
+    expect(screen.getByText('THE CONSOLE')).toBeTruthy();
+    unmount();
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(screen.getByText('THE CONSOLE')).toBeTruthy();
+  });
+
+  it('opens the sign-in dialog from the page', async () => {
+    const Gate = await loadGate('');
+    render(<Gate><div /></Gate>);
+    expect(screen.queryByText('SIGN IN DIALOG')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in or create an account' }));
+    expect(screen.getByText('SIGN IN DIALOG')).toBeTruthy();
   });
 });

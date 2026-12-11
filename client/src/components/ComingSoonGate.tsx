@@ -1,4 +1,6 @@
 import { useRef, useState } from 'react';
+import { useAuth } from '@/hooks/useAuth';
+import { AuthModal } from '@/components/AuthModal';
 import { ArrowRight, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { SiteLayout, SiteHeading } from '@/site/SiteLayout';
 import { BrowserFrame, LaptopFrame, PhoneFrame } from '@/site/DeviceFrame';
@@ -7,9 +9,17 @@ import { ClockTile, ExportTile, PayoutTile, StandingsTile } from '@/site/MockTil
 const PASSWORD = import.meta.env.VITE_ACCESS_PASSWORD as string | undefined;
 const STORAGE_KEY = 'smgo_unlocked';
 
+/** Set by "Try it without an account". Cleared by signing out (useAuth), so
+ *  the next person at a shared device meets the front door, not the console. */
+export const GUEST_KEY = 'smgo_guest';
+
 function isUnlocked() {
   if (!PASSWORD) return true; // no password set = open
   try { return localStorage.getItem(STORAGE_KEY) === '1'; } catch { return false; }
+}
+
+function isGuest() {
+  try { return localStorage.getItem(GUEST_KEY) === '1'; } catch { return false; }
 }
 
 /**
@@ -51,6 +61,15 @@ function isUnlocked() {
  *    per-player page.
  *  - "over twenty" stats is counted from STAT_LABELS; keep it true.
  *
+ * TWO DOORS, ONE PAGE. While an access code is set (before launch) the code is
+ * the door, exactly as it always was. Without one (after launch) the page is the
+ * front door for everybody who is not signed in: a signed-in director goes
+ * straight to the console, a visitor from a search gets this page, with Sign in
+ * and "Try it without an account" (a game on this device only, nothing saved
+ * to an account). Until auth has answered, NOTHING renders, or every director
+ * would see the website flash past on each visit. An anonymous Firebase session
+ * (a QR visitor) is not signed in.
+ *
  * THE TRUST LINE LEADS WITH CREDIBILITY, NEVER WITH FAILURE. "Built by people
  * who have lost a tournament" reads to someone arriving cold as LOST DATA.
  */
@@ -61,8 +80,23 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
   const [wrong, setWrong] = useState(false);
   const [showCode, setShowCode] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const signInRef = useRef<HTMLButtonElement>(null);
+  const [guest, setGuest] = useState(isGuest);
+  const [showAuth, setShowAuth] = useState(false);
+  const { user, isAnonymous, isLoading } = useAuth();
+  const signedIn = !!user && !isAnonymous;
 
-  if (unlocked) return <>{children}</>;
+  if (PASSWORD) {
+    if (unlocked) return <>{children}</>;
+  } else {
+    if (signedIn || guest) return <>{children}</>;
+    if (isLoading) return <div className="min-h-screen bg-background" aria-busy="true" />;
+  }
+
+  const tryWithoutAccount = () => {
+    try { localStorage.setItem(GUEST_KEY, '1'); } catch {}
+    setGuest(true);
+  };
 
   // Trimmed, because a code pasted from a message usually brings a space with
   // it. A wrong code keeps what was typed and selects it, so a one-letter slip
@@ -88,11 +122,13 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
     let reduce = false;
     try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch {}
     document.getElementById('access')?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
-    setTimeout(() => inputRef.current?.focus({ preventScroll: true }), reduce ? 0 : 400);
+    setTimeout(() => (inputRef.current ?? signInRef.current)?.focus({ preventScroll: true }), reduce ? 0 : 400);
   };
 
   return (
-    <SiteLayout cta={{ label: 'Get early access', short: 'Get access', href: '#access' }}>
+    <SiteLayout cta={PASSWORD
+      ? { label: 'Get early access', short: 'Get access', href: '#access' }
+      : { label: 'Get started', short: 'Start', href: '#access' }}>
       {/* ------------------------------------------------------------ hero */}
       <section className="site-hero-bg overflow-hidden">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-center px-5 pb-16 pt-16 text-center sm:pt-24">
@@ -114,7 +150,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
               onClick={goToAccess}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
             >
-              Get early access <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              {PASSWORD ? 'Get early access' : 'Get started'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
             <a
               href="#how"
@@ -348,53 +384,86 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
       {/* ----------------------------------------------------------- access */}
       <section id="access" className="mx-auto w-full max-w-6xl scroll-mt-24 px-5 pb-24">
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center sm:px-12">
-          <SiteHeading first="Get early access." className="mx-auto max-w-[22ch]" />
-          <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
-            We are testing StackMate with a small group of directors, free while it is in early
-            access. If you have an access code, enter it below.
-          </p>
-          <form
-            noValidate
-            className={`mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row ${shake ? 'animate-shake' : ''}`}
-            onSubmit={e => { e.preventDefault(); attempt(); }}
-          >
-            <label htmlFor="access-code" className="sr-only">Access code</label>
-            <div className="relative min-w-0 flex-1">
-              <input
-                ref={inputRef}
-                id="access-code"
-                type={showCode ? 'text' : 'password'}
-                placeholder="Access code"
-                autoCapitalize="none"
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                aria-invalid={wrong || undefined}
-                aria-describedby="access-error"
-                value={input}
-                onChange={e => { setInput(e.target.value); setWrong(false); }}
-                className={`min-h-12 w-full rounded-xl border bg-black/40 py-3 pl-4 pr-12 text-[16px] tracking-widest text-foreground placeholder:tracking-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary ${wrong ? 'border-red-400/70' : 'border-white/15'}`}
-              />
-              <button
-                type="button"
-                onClick={() => setShowCode(v => !v)}
-                aria-label={showCode ? 'Hide code' : 'Show code'}
-                aria-pressed={showCode}
-                className="absolute right-0 top-0 flex h-full w-12 items-center justify-center rounded-r-xl text-muted-foreground hover:text-foreground"
-              >
-                {showCode ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
-              </button>
-            </div>
-            <button
-              type="submit"
-              className="min-h-12 rounded-xl bg-primary px-6 py-3 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+          {PASSWORD ? (
+            <>
+            <SiteHeading first="Get early access." className="mx-auto max-w-[22ch]" />
+            <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
+              We are testing StackMate with a small group of directors, free while it is in early
+              access. If you have an access code, enter it below.
+            </p>
+            <form
+              noValidate
+              className={`mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row ${shake ? 'animate-shake' : ''}`}
+              onSubmit={e => { e.preventDefault(); attempt(); }}
             >
-              Enter
-            </button>
-          </form>
-          <p id="access-error" role="alert" className="mx-auto mt-3 min-h-[1.5rem] text-[15px] text-red-300">
-            {wrong ? "That code didn't work. Check it and try again." : ''}
-          </p>
+              <label htmlFor="access-code" className="sr-only">Access code</label>
+              <div className="relative min-w-0 flex-1">
+                <input
+                  ref={inputRef}
+                  id="access-code"
+                  type={showCode ? 'text' : 'password'}
+                  placeholder="Access code"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  aria-invalid={wrong || undefined}
+                  aria-describedby="access-error"
+                  value={input}
+                  onChange={e => { setInput(e.target.value); setWrong(false); }}
+                  className={`min-h-12 w-full rounded-xl border bg-black/40 py-3 pl-4 pr-12 text-[16px] tracking-widest text-foreground placeholder:tracking-normal placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary ${wrong ? 'border-red-400/70' : 'border-white/15'}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCode(v => !v)}
+                  aria-label={showCode ? 'Hide code' : 'Show code'}
+                  aria-pressed={showCode}
+                  className="absolute right-0 top-0 flex h-full w-12 items-center justify-center rounded-r-xl text-muted-foreground hover:text-foreground"
+                >
+                  {showCode ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
+                </button>
+              </div>
+              <button
+                type="submit"
+                className="min-h-12 rounded-xl bg-primary px-6 py-3 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+              >
+                Enter
+              </button>
+            </form>
+            <p id="access-error" role="alert" className="mx-auto mt-3 min-h-[1.5rem] text-[15px] text-red-300">
+              {wrong ? "That code didn't work. Check it and try again." : ''}
+            </p>
+            </>
+          ) : (
+            <>
+              <SiteHeading first="Get started." className="mx-auto max-w-[22ch]" />
+              <p className="mx-auto mt-4 max-w-[48ch] text-[17px] leading-relaxed text-muted-foreground">
+                Sign in to keep your games in your account, put them on players&rsquo; phones and run a
+                league. Or try a game on this device first, with nothing to sign up for.
+              </p>
+              <div className="mx-auto mt-8 flex max-w-xl flex-col gap-3 sm:flex-row sm:justify-center [&>button]:whitespace-nowrap">
+                <button
+                  ref={signInRef}
+                  type="button"
+                  onClick={() => setShowAuth(true)}
+                  className="min-h-12 rounded-xl bg-primary px-6 py-3 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+                >
+                  Sign in or create an account
+                </button>
+                <button
+                  type="button"
+                  onClick={tryWithoutAccount}
+                  className="min-h-12 rounded-xl border border-white/15 bg-white/[0.04] px-6 py-3 text-[16px] font-semibold text-foreground transition-colors hover:bg-white/[0.08]"
+                >
+                  Try it without an account
+                </button>
+              </div>
+              <p className="mx-auto mt-4 max-w-[46ch] text-[14px] text-muted-foreground">
+                Without an account, your game is kept on this device only.
+              </p>
+              <AuthModal isOpen={showAuth} onClose={() => setShowAuth(false)} />
+            </>
+          )}
         </div>
       </section>
     </SiteLayout>
