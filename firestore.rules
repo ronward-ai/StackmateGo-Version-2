@@ -373,21 +373,6 @@ service cloud.firestore {
       allow delete: if isRegistered() && isExistingDocOwner();
     }
 
-    // Pre-launch waitlist (site/WaitlistForm.tsx). Anyone may ADD one entry of
-    // exactly this shape: an email of plausible form and length, and this
-    // request's own server time. Nobody may read, list, change or delete one
-    // from a client: the list holds strangers' addresses and is only exported
-    // from the console. Same shape as lib/waitlist.ts's isPlausibleEmail.
-    match /waitlist/{entryId} {
-      allow create: if request.resource.data.keys().hasOnly(['email', 'createdAt'])
-        && request.resource.data.keys().hasAll(['email', 'createdAt'])
-        && request.resource.data.email is string
-        && request.resource.data.email.size() <= 254
-        && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
-        && request.resource.data.createdAt == request.time;
-      allow read, update, delete: if false;
-    }
-
     // Tournament Templates — owner only
     match /tournamentTemplates/{templateId} {
       allow read: if isRegistered() && resource.data.ownerId == request.auth.uid;

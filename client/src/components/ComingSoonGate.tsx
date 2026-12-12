@@ -5,7 +5,6 @@ import { ArrowRight, ChevronRight, Eye, EyeOff } from 'lucide-react';
 import { SiteLayout, SiteHeading } from '@/site/SiteLayout';
 import { BrowserFrame, LaptopFrame, PhoneFrame } from '@/site/DeviceFrame';
 import { ClockTile, ExportTile, PayoutTile, StandingsTile } from '@/site/MockTiles';
-import { WaitlistForm } from '@/site/WaitlistForm';
 
 const PASSWORD = import.meta.env.VITE_ACCESS_PASSWORD as string | undefined;
 const STORAGE_KEY = 'smgo_unlocked';
@@ -128,7 +127,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
 
   return (
     <SiteLayout cta={PASSWORD
-      ? { label: 'Join the waitlist', short: 'Waitlist', href: '#access' }
+      ? { label: 'Access code', short: 'Code', href: '#access' }
       : { label: 'Get started', short: 'Start', href: '#access' }}>
       {/* ------------------------------------------------------------ hero */}
       <section className="site-hero-bg overflow-hidden">
@@ -167,7 +166,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
             </a>
           </div>
           <p className="mt-4 text-[14px] text-muted-foreground">
-            {PASSWORD ? 'Coming soon. ' : ''}Nothing to install. Works on any device. Players just scan a code.
+            Nothing to install. Works on any device. Players just scan a code.
           </p>
 
           <div className="relative mt-14 w-full max-w-5xl sm:mt-16">
@@ -393,21 +392,14 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center sm:px-12">
           {PASSWORD ? (
             <>
-            {/* Before launch most visitors have no code, so the waitlist leads and
-                the code form sits under it for the testers who do. */}
-            <SiteHeading first="Coming soon." className="mx-auto max-w-[22ch]" />
+            <SiteHeading first="Have an access code?" className="mx-auto max-w-[22ch]" />
             <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
-              We are testing StackMate with a small group of directors before it opens to everyone.
-              Leave your email and we will tell you the day it does.
+              We are testing StackMate with a small group of directors, free while it is in early
+              access. Enter the code you were given below.
             </p>
-            <WaitlistForm />
-            <div className="mx-auto mt-10 max-w-md border-t border-white/10 pt-8">
-              <h3 className="text-[18px] font-bold text-foreground">Have an access code?</h3>
-              <p className="mt-1 text-[15px] text-muted-foreground">Enter the code you were given.</p>
-            </div>
             <form
               noValidate
-              className={`mx-auto mt-4 flex max-w-md flex-col gap-3 sm:flex-row ${shake ? 'animate-shake' : ''}`}
+              className={`mx-auto mt-8 flex max-w-md flex-col gap-3 sm:flex-row ${shake ? 'animate-shake' : ''}`}
               onSubmit={e => { e.preventDefault(); attempt(); }}
             >
               <label htmlFor="access-code" className="sr-only">Access code</label>
@@ -439,7 +431,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
               </div>
               <button
                 type="submit"
-                className="min-h-12 rounded-xl border border-white/15 bg-white/[0.04] px-6 py-3 text-[16px] font-semibold text-foreground transition-colors hover:bg-white/[0.08]"
+                className="min-h-12 rounded-xl bg-primary px-6 py-3 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
               >
                 Enter
               </button>

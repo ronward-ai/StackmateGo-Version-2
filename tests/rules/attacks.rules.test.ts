@@ -7,7 +7,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
-  doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, where, serverTimestamp,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, collection, getDocs, query, where,
 
 } from 'firebase/firestore';
 
@@ -314,46 +314,5 @@ describe('attacker: the owner, overreaching', () => {
 
   it('cannot reach collections the app does not have', async () => {
     await assertFails(setDoc(doc(victim(), 'admin', 'config'), { open: true }));
-  });
-});
-
-/*
- * The pre-launch waitlist is the one collection a script with no account may
- * WRITE to, so it is the one most worth attacking: it holds strangers' email
- * addresses, and a loose rule would make it a free store for anything.
- */
-describe('the waitlist (open to anyone, readable by nobody)', () => {
-  const entry = () => ({ email: 'dave@club.com', createdAt: serverTimestamp() });
-
-  it('CONTROL: a visitor with no account can join it', async () => {
-    await assertSucceeds(addDoc(collection(signedOut(), 'waitlist'), entry()));
-  });
-
-  it('nobody can read or list it, the owner of a league included', async () => {
-    await env.withSecurityRulesDisabled(async ctx => {
-      await setDoc(doc(ctx.firestore(), 'waitlist', 'w1'), { email: 'a@b.co', createdAt: new Date() });
-    });
-    for (const db of [signedOut(), victim()]) {
-      await assertFails(getDoc(doc(db, 'waitlist', 'w1')));
-      await assertFails(getDocs(collection(db, 'waitlist')));
-    }
-  });
-
-  it('an entry cannot be changed or deleted', async () => {
-    await env.withSecurityRulesDisabled(async ctx => {
-      await setDoc(doc(ctx.firestore(), 'waitlist', 'w1'), { email: 'a@b.co', createdAt: new Date() });
-    });
-    await assertFails(updateDoc(doc(signedOut(), 'waitlist', 'w1'), { email: 'x@y.co' }));
-    await assertFails(deleteDoc(doc(signedOut(), 'waitlist', 'w1')));
-  });
-
-  it('refuses anything but an email and the server time', async () => {
-    const col = () => collection(signedOut(), 'waitlist');
-    await assertFails(addDoc(col(), { ...entry(), note: 'x' }));
-    await assertFails(addDoc(col(), { email: 'dave@club.com' }));
-    await assertFails(addDoc(col(), { email: 'dave@club.com', createdAt: new Date(0) }));
-    await assertFails(addDoc(col(), { email: 'not an email', createdAt: serverTimestamp() }));
-    await assertFails(addDoc(col(), { email: `${'a'.repeat(300)}@b.co`, createdAt: serverTimestamp() }));
-    await assertFails(addDoc(col(), { email: 42, createdAt: serverTimestamp() }));
   });
 });

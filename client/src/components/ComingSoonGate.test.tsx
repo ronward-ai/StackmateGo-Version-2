@@ -10,13 +10,6 @@ const auth = vi.hoisted(() => ({
   state: { user: null as null | { id: string }, isAnonymous: false, isLoading: false },
 }));
 vi.mock('@/hooks/useAuth', () => ({ useAuth: () => auth.state }));
-vi.mock('@/lib/firebase', () => ({ db: {} }));
-const fs = vi.hoisted(() => ({ addDoc: vi.fn(), fail: false }));
-vi.mock('firebase/firestore', () => ({
-  collection: (_db: unknown, name: string) => ({ name }),
-  serverTimestamp: () => 'SERVER_TIME',
-  addDoc: (...args: unknown[]) => { fs.addDoc(...args); return fs.fail ? Promise.reject(new Error('denied')) : Promise.resolve({ id: 'x' }); },
-}));
 vi.mock('@/components/AuthModal', () => ({
   AuthModal: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>SIGN IN DIALOG</div> : null),
 }));
@@ -31,8 +24,6 @@ beforeEach(() => {
   localStorage.clear();
   vi.unstubAllEnvs();
   auth.state = { user: null, isAnonymous: false, isLoading: false };
-  fs.addDoc.mockClear();
-  fs.fail = false;
 });
 
 describe('the landing page', () => {
@@ -178,56 +169,5 @@ describe('the front door, after launch (no access code)', () => {
     expect(screen.queryByText('SIGN IN DIALOG')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in or create an account' }));
     expect(screen.getByText('SIGN IN DIALOG')).toBeTruthy();
-  });
-});
-
-/*
- * Before launch most visitors have no code: the page has to give them somewhere
- * to go, or everything above the card sells them an app they cannot open.
- */
-describe('the waitlist, before launch', () => {
-  it('offers the waitlist and still the code box', async () => {
-    const Gate = await loadGate();
-    render(<Gate><div /></Gate>);
-    expect(screen.getByRole('heading', { name: /Coming soon/ })).toBeTruthy();
-    expect(screen.getByLabelText('Email address')).toBeTruthy();
-    expect(screen.getByLabelText('Access code')).toBeTruthy();
-  });
-
-  it('stores the address, cleaned, with the server time and nothing else', async () => {
-    const Gate = await loadGate();
-    render(<Gate><div /></Gate>);
-    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: '  Dave@Club.com ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tell me when it opens' }));
-    expect(await screen.findByRole('status')).toBeTruthy();
-    expect(fs.addDoc).toHaveBeenCalledTimes(1);
-    const [col, data] = fs.addDoc.mock.calls[0];
-    expect(col).toEqual({ name: 'waitlist' });
-    expect(data).toEqual({ email: 'dave@club.com', createdAt: 'SERVER_TIME' });
-  });
-
-  it('catches a typo without writing anything', async () => {
-    const Gate = await loadGate();
-    render(<Gate><div /></Gate>);
-    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'dave@club' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tell me when it opens' }));
-    expect(screen.getByText(/doesn.t look like an email/)).toBeTruthy();
-    expect(fs.addDoc).not.toHaveBeenCalled();
-  });
-
-  it('says so when the signup fails, rather than claiming success', async () => {
-    fs.fail = true;
-    const Gate = await loadGate();
-    render(<Gate><div /></Gate>);
-    fireEvent.change(screen.getByLabelText('Email address'), { target: { value: 'dave@club.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Tell me when it opens' }));
-    expect(await screen.findByText(/didn.t go through/)).toBeTruthy();
-    expect(screen.queryByRole('status')).toBeNull();
-  });
-
-  it('is not offered after launch, when anyone can sign in', async () => {
-    const Gate = await loadGate('');
-    render(<Gate><div /></Gate>);
-    expect(screen.queryByLabelText('Email address')).toBeNull();
   });
 });
