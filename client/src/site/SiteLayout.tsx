@@ -79,7 +79,7 @@ export function SiteFooter() {
           <p className="mb-1 text-[13px] font-semibold text-foreground">Product</p>
           <a href="/#features" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">Features</a>
           <a href="/#how" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">How a night plays out</a>
-          <a href="/#access" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">Get started</a>
+          <a href="/" className="inline-flex min-h-11 items-center self-start text-[15px] text-muted-foreground hover:text-foreground">Open StackMate</a>
         </div>
         <div className="flex flex-col">
           <p className="mb-1 text-[13px] font-semibold text-foreground">Learn</p>

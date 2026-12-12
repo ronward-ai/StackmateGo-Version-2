@@ -127,7 +127,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
 
   return (
     <SiteLayout cta={PASSWORD
-      ? { label: 'Get early access', short: 'Get access', href: '#access' }
+      ? { label: 'Access code', short: 'Code', href: '#access' }
       : { label: 'Get started', short: 'Start', href: '#access' }}>
       {/* ------------------------------------------------------------ hero */}
       <section className="site-hero-bg overflow-hidden">
@@ -150,7 +150,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
               onClick={goToAccess}
               className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
             >
-              {PASSWORD ? 'Get early access' : 'Get started'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              {PASSWORD ? 'Enter access code' : 'Get started'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </a>
             <a
               href="#how"
@@ -386,10 +386,10 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center sm:px-12">
           {PASSWORD ? (
             <>
-            <SiteHeading first="Get early access." className="mx-auto max-w-[22ch]" />
+            <SiteHeading first="Have an access code?" className="mx-auto max-w-[22ch]" />
             <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
               We are testing StackMate with a small group of directors, free while it is in early
-              access. If you have an access code, enter it below.
+              access. Enter the code you were given below.
             </p>
             <form
               noValidate
