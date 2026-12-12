@@ -4731,7 +4731,8 @@ every director would see the website flash past on each visit; Firebase restores
 device, so a venue that blocks sign-in servers still opens the app for a director already signed in.
 **With a code set, nothing changed**: the code is the door and signing in does not get past it.
 Its wording never promises a way in: the nav button says **Access code** (the hero has no code button of its own — two a few lines apart was the same thing twice — and its **See how a night plays out** takes the primary style) and the card
-asks **Have an access code?** ("Get early access" read as a sign-up that does not exist), and the
+says **Coming soon.** with the code box beneath (the hero line starts *Coming soon.* too; a waitlist email
+box was built and taken out the same day, to keep privacy work for later) ("Get early access" read as a sign-up that does not exist), and the
 footer's link is **Open StackMate**, since the footer is shared with the prerendered Learn pages and
 cannot know which mode the site is in.
 Launch is therefore one step: delete the variable on Railway. QR links, the director route and Learn

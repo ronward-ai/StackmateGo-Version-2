@@ -166,7 +166,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
             </a>
           </div>
           <p className="mt-4 text-[14px] text-muted-foreground">
-            Nothing to install. Works on any device. Players just scan a code.
+            {PASSWORD ? 'Coming soon. ' : ''}Nothing to install. Works on any device. Players just scan a code.
           </p>
 
           <div className="relative mt-14 w-full max-w-5xl sm:mt-16">
@@ -392,10 +392,10 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
         <div className="rounded-3xl border border-white/10 bg-white/[0.03] px-6 py-14 text-center sm:px-12">
           {PASSWORD ? (
             <>
-            <SiteHeading first="Have an access code?" className="mx-auto max-w-[22ch]" />
+            <SiteHeading first="Coming soon." className="mx-auto max-w-[22ch]" />
             <p className="mx-auto mt-4 max-w-[46ch] text-[17px] leading-relaxed text-muted-foreground">
-              We are testing StackMate with a small group of directors, free while it is in early
-              access. Enter the code you were given below.
+              We are testing StackMate with a small group of directors before it opens to everyone.
+              If you have an access code, enter it below.
             </p>
             <form
               noValidate
