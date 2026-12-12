@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
-  ArrowLeft, ArrowRight, ArrowRightLeft, Flag, Info, Lightbulb, Smartphone,
+  ArrowLeft, ArrowRight, Flag, Info, Lightbulb, Smartphone,
   TriangleAlert, Trophy,
 } from 'lucide-react';
 import { SiteLayout, SiteHeading } from '@/site/SiteLayout';
@@ -163,7 +163,6 @@ function BlockView({ block }: { block: Block }) {
 const PATH_ICONS: Record<LearnPath['icon'], typeof Flag> = {
   flag: Flag,
   trophy: Trophy,
-  'arrow-right-left': ArrowRightLeft,
   smartphone: Smartphone,
 };
 
@@ -232,7 +231,7 @@ export function LearnHub() {
       />
       <div className="mx-auto w-full max-w-6xl px-5 pb-20">
         <h2 className="text-[15px] font-semibold text-muted-foreground">Guided paths</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="mt-4 grid gap-4 md:grid-cols-3">
           {PATHS.map(p => <PathCard key={p.id} path={p} />)}
         </div>
 

@@ -40,7 +40,7 @@ export interface LearnPath {
   title: string;
   description: string;
   /** Lucide icon name, resolved in the page so this file stays data. */
-  icon: 'flag' | 'trophy' | 'arrow-right-left' | 'smartphone';
+  icon: 'flag' | 'trophy' | 'smartphone';
   lessons: string[];
 }
 

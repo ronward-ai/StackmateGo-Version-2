@@ -30,19 +30,6 @@ export const PATHS: LearnPath[] = [
     lessons: league.map(a => a.slug),
   },
   {
-    id: 'from-tournament-director',
-    title: 'Coming from The Tournament Director',
-    description: 'Already run games on desktop software? Find where everything lives, rebuild your structure, and see what changes.',
-    icon: 'arrow-right-left',
-    lessons: [
-      'tournament-director-feature-map',
-      'what-stackmate-does-differently',
-      'build-a-blind-structure',
-      'chip-sets-and-colour-ups',
-      'choose-a-points-system',
-    ],
-  },
-  {
     id: 'player-guide',
     title: 'For players',
     description: 'For the people at the table: following the game on your phone, checking in, and reading the league standings.',
