@@ -4734,6 +4734,15 @@ Its wording never promises a way in: the nav button says **Access code** (the he
 asks **Have an access code?** ("Get early access" read as a sign-up that does not exist), and the
 footer's link is **Open StackMate**, since the footer is shared with the prerendered Learn pages and
 cannot know which mode the site is in.
+**Before launch the card leads with a waitlist** (December 2026): *Coming soon.* and an email box,
+**Tell me when it opens** (`site/WaitlistForm.tsx`), with the code form under it for testers, and the nav
+button reads **Join the waitlist**. It writes `waitlist/{auto-id}` = `{ email, createdAt }` (trimmed,
+lowercased, checked by `lib/waitlist.ts`). `firestore.rules` lets ANYONE create exactly that shape
+(plausible email, ≤254 chars, `createdAt == request.time`) and NOBODY read, list, change or delete it, so
+the list is exported from the Firebase console and duplicates removed there; an auto id rather than the
+address, so a signup cannot reveal who else is on it. **The rule must be published by hand** or every
+signup fails (the form says so rather than claiming success). The attack tests cover it, with a
+signed-out positive control; three rule mutants are caught. After launch the form is not shown.
 Launch is therefore one step: delete the variable on Railway. QR links, the director route and Learn
 are outside the gate either way. The Free/Pro line for accounts is undecided and left as it is (Go Live
 and New Season ask `ensurePro`, which is everyone while payments are off). The devstub renders the
