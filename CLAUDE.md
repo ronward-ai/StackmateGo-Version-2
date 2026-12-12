@@ -4730,7 +4730,7 @@ so the next person at a shared device meets the door. **Nothing renders until au
 every director would see the website flash past on each visit; Firebase restores a session from the
 device, so a venue that blocks sign-in servers still opens the app for a director already signed in.
 **With a code set, nothing changed**: the code is the door and signing in does not get past it.
-Its wording never promises a way in: the buttons say **Enter access code** / **Access code** and the card
+Its wording never promises a way in: the nav button says **Access code** (the hero has no code button of its own — two a few lines apart was the same thing twice — and its **See how a night plays out** takes the primary style) and the card
 asks **Have an access code?** ("Get early access" read as a sign-up that does not exist), and the
 footer's link is **Open StackMate**, since the footer is shared with the prerendered Learn pages and
 cannot know which mode the site is in.

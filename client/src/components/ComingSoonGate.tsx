@@ -145,16 +145,22 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
             player following along on their own phone.
           </p>
           <div className="mt-8 flex w-full flex-col items-center justify-center gap-3 sm:w-auto sm:flex-row">
-            <a
-              href="#access"
-              onClick={goToAccess}
-              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
-            >
-              {PASSWORD ? 'Enter access code' : 'Get started'} <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </a>
+            {/* Before launch the access code has one button, top right in the nav;
+                a second one here, a few lines below it, was the same thing twice. */}
+            {!PASSWORD && (
+              <a
+                href="#access"
+                onClick={goToAccess}
+                className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
+              >
+                Get started <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </a>
+            )}
             <a
               href="#how"
-              className="inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-6 py-3.5 text-[16px] font-semibold text-foreground transition-colors hover:bg-white/[0.08] sm:w-auto"
+              className={PASSWORD
+                ? 'inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-3.5 text-[16px] font-bold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto'
+                : 'inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-white/15 bg-white/[0.04] px-6 py-3.5 text-[16px] font-semibold text-foreground transition-colors hover:bg-white/[0.08] sm:w-auto'}
             >
               See how a night plays out
             </a>
