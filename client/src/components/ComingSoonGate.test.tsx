@@ -31,7 +31,7 @@ describe('the landing page', () => {
     const Gate = await loadGate();
     render(<Gate><div>THE CONSOLE</div></Gate>);
     expect(screen.queryByText('THE CONSOLE')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Run the night.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Run your poker night.');
     expect(screen.getByLabelText('Access code')).toBeTruthy();
   });
 
@@ -126,7 +126,7 @@ describe('the front door, after launch (no access code)', () => {
     const Gate = await loadGate('');
     render(<Gate><div>THE CONSOLE</div></Gate>);
     expect(screen.queryByText('THE CONSOLE')).toBeNull();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Run the night.');
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('Run your poker night.');
     expect(screen.queryByLabelText('Access code')).toBeNull();
     expect(screen.getByRole('button', { name: 'Sign in or create an account' })).toBeTruthy();
   });

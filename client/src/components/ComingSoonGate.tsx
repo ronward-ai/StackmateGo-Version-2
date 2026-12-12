@@ -136,7 +136,7 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
             as="h1"
             size="hero"
             className="max-w-[22ch]"
-            first="Run the night."
+            first="Run your poker night."
             second="The league runs itself."
           />
           <p className="mt-6 max-w-[56ch] text-[18px] leading-relaxed text-foreground/75 sm:text-[20px]">
