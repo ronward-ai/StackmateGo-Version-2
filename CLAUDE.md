@@ -4735,7 +4735,8 @@ says **Coming soon.** with the code box beneath (the hero line starts *Coming so
 box was built and taken out the same day, to keep privacy work for later) ("Get early access" read as a sign-up that does not exist), and the
 footer's link is **Open StackMate**, since the footer is shared with the prerendered Learn pages and
 cannot know which mode the site is in.
-Launch is therefore one step: delete the variable on Railway. QR links, the director route and Learn
+Launch is therefore one step, delete the variable on Railway, **once Dec D11 is fixed**: signing back in from this page
+does not resume the live game, because `PokerTimer` is not mounted to see the sign-in. QR links, the director route and Learn
 are outside the gate either way. The Free/Pro line for accounts is undecided and left as it is (Go Live
 and New Season ask `ensurePro`, which is everyone while payments are off). The devstub renders the
 signed-out case when localStorage `devstub_signed_out` is `1`. `ComingSoonGate.test.tsx` covers both
@@ -5196,7 +5197,10 @@ fix, plus a section recording what was checked and found clean. It carries a sta
 what has been cleared and what is still open, and why. Read it before hunting for something to
 improve — it is a to-do list, unlike the archived plan below.
 
-**`docs/audit-2026-10.md` is the October 2026 audit and the CURRENT to-do list** — September's is fully
+**`docs/audit-2026-12.md` is the December 2026 audit and the CURRENT to-do list** (cite it as "Dec D3"),
+with feature suggestions at the end.
+
+**`docs/audit-2026-10.md` is the October 2026 audit, now worked through** — September's is fully
 cleared. It covers the 117 commits since, ranked C/H/M/Low with file:line, the rules tests each rules
 finding needs, and its own "What is clean". Fix commits cite its findings as "Oct H3" and update its
 status line.
