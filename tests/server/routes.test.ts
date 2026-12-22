@@ -23,6 +23,8 @@ const mocks = vi.hoisted(() => {
     checkoutSessionsCreate: vi.fn(),
     webhooksConstructEvent: vi.fn(),
     subscriptionsRetrieve: vi.fn(),
+    subscriptionsList: vi.fn(),
+    portalCreate: vi.fn(),
     firestoreGet: vi.fn(),
     firestoreSet: vi.fn(),
   };
@@ -32,7 +34,8 @@ vi.mock('stripe', () => {
   class MockStripe {
     checkout = { sessions: { create: mocks.checkoutSessionsCreate } };
     webhooks = { constructEvent: mocks.webhooksConstructEvent };
-    subscriptions = { retrieve: mocks.subscriptionsRetrieve };
+    subscriptions = { retrieve: mocks.subscriptionsRetrieve, list: mocks.subscriptionsList };
+    billingPortal = { sessions: { create: mocks.portalCreate } };
   }
   return { default: MockStripe };
 });
@@ -55,6 +58,7 @@ vi.mock('firebase-admin/firestore', () => ({
         set: (data: any, opts: any) => mocks.firestoreSet(id, data, opts),
       }),
     }),
+    runTransaction: (fn: any) => fn({ get: (ref: any) => ref.get(), set: (ref: any, d: any, o: any) => ref.set(d, o) }),
   }),
 }));
 
@@ -276,150 +280,65 @@ describe('POST /api/stripe-webhook', () => {
     }
   });
 
-  it('does not grant pro on an INCOMPLETE customer.subscription.created', async () => {
+  /** One webhook, with Stripe holding `subscriptions` for the customer. */
+  const deliver = async (event: any, subscriptions: any[], stored?: any) => {
     setPaymentsConfigured();
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      data: { object: { id: 'sub_1', metadata: { uid: 'user-1' }, status: 'incomplete' } },
-    }));
+    if (stored) mocks.firestoreGet.mockResolvedValue({ exists: true, data: () => stored });
+    mocks.subscriptionsList.mockResolvedValue({ data: subscriptions });
+    mocks.webhooksConstructEvent.mockReturnValue(baseEvent(event));
     const s = await serve();
     try {
-      await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
-      expect(mocks.firestoreSet).toHaveBeenCalledWith(
-        'user-1', expect.objectContaining({ subscriptionStatus: 'free' }), { merge: true },
-      );
+      return await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
     } finally {
       await s.close();
     }
-  });
-
-  it('grants pro on customer.subscription.created', async () => {
-    setPaymentsConfigured();
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({}));
-    const s = await serve();
-    try {
-      const res = await fetch(`${s.url}/api/stripe-webhook`, {
-        method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}',
-      });
-      expect(res.status).toBe(200);
-      expect(mocks.firestoreSet).toHaveBeenCalledWith(
-        'user-1',
-        expect.objectContaining({ subscriptionStatus: 'pro', lastStripeEventAt: 1000 }),
-        { merge: true },
-      );
-    } finally {
-      await s.close();
-    }
-  });
-
-  it('checkout.session.completed only grants pro when payment_status is paid', async () => {
-    setPaymentsConfigured();
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      type: 'checkout.session.completed',
-      data: { object: { id: 'cs_1', metadata: { uid: 'user-1' }, payment_status: 'unpaid' } },
-    }));
-    const s = await serve();
-    try {
-      await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
-      expect(mocks.firestoreSet).not.toHaveBeenCalled();
-    } finally {
-      await s.close();
-    }
-  });
-
-  it('checkout.session.completed grants pro when payment_status is paid', async () => {
-    setPaymentsConfigured();
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      type: 'checkout.session.completed',
-      data: { object: { id: 'cs_1', metadata: { uid: 'user-1' }, payment_status: 'paid' } },
-    }));
-    const s = await serve();
-    try {
-      await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
-      expect(mocks.firestoreSet).toHaveBeenCalledWith(
-        'user-1', expect.objectContaining({ subscriptionStatus: 'pro' }), { merge: true },
-      );
-    } finally {
-      await s.close();
-    }
-  });
+  };
+  const object = { id: 'x', customer: 'cus_1', metadata: { uid: 'user-1' } };
 
   it.each([
-    ['active', 'pro'],
-    ['trialing', 'pro'],
-    ['past_due', 'free'],
-    ['unpaid', 'free'],
-    ['canceled', 'free'],
-  ])('customer.subscription.updated with status %s maps to %s', async (status, expected) => {
-    setPaymentsConfigured();
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      type: 'customer.subscription.updated',
-      data: { object: { id: 'sub_1', metadata: { uid: 'user-1' }, status } },
-    }));
-    const s = await serve();
-    try {
-      await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
+    ['active', 'pro'], ['trialing', 'pro'], ['past_due', 'free'],
+    ['unpaid', 'free'], ['incomplete', 'free'], ['canceled', 'free'],
+  ])('writes what Stripe says now: %s is %s, whichever event asked', async (status, expected) => {
+    for (const type of ['customer.subscription.created', 'customer.subscription.updated', 'customer.subscription.deleted', 'invoice.paid', 'checkout.session.completed']) {
+      mocks.firestoreSet.mockClear();
+      const res = await deliver({ type, data: { object: { ...object, status: 'active', payment_status: 'paid' } } }, [{ status, customer: 'cus_1' }]);
+      expect(res.status).toBe(200);
       expect(mocks.firestoreSet).toHaveBeenCalledWith(
-        'user-1', expect.objectContaining({ subscriptionStatus: expected }), { merge: true },
-      );
-    } finally {
-      await s.close();
+        'user-1', expect.objectContaining({ subscriptionStatus: expected, stripeCustomerId: 'cus_1' }), { merge: true });
     }
   });
 
-  it('customer.subscription.deleted removes pro', async () => {
-    setPaymentsConfigured();
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      type: 'customer.subscription.deleted',
-      data: { object: { id: 'sub_1', metadata: { uid: 'user-1' } } },
-    }));
-    const s = await serve();
-    try {
-      await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
-      expect(mocks.firestoreSet).toHaveBeenCalledWith(
-        'user-1', expect.objectContaining({ subscriptionStatus: 'free' }), { merge: true },
-      );
-    } finally {
-      await s.close();
+  // December audit, D13: creation (incomplete) and payment stamped in one second.
+  it('an incomplete creation and its payment in the same second end on Pro, in either order', async () => {
+    const created = { type: 'customer.subscription.created', created: 1000, data: { object: { ...object, status: 'incomplete' } } };
+    const paid = { type: 'invoice.paid', created: 1000, data: { object } };
+    for (const order of [[created, paid], [paid, created]]) {
+      for (const event of order) await deliver(event, [{ status: 'active', customer: 'cus_1' }]);
+      expect(mocks.firestoreSet.mock.calls.at(-1)![1].subscriptionStatus).toBe('pro');
     }
   });
 
-  // The actual regression this closes: a retried invoice.paid arriving AFTER
-  // a subscription.deleted had already been processed must not re-grant pro.
-  it('ignores an event older than the one already recorded for this user', async () => {
+  it('looks at the customer already on the account as well as the one in the event', async () => {
+    await deliver({ type: 'customer.subscription.deleted', data: { object: { ...object, customer: 'cus_old' } } }, [], { stripeCustomerId: 'cus_new' });
+    expect(mocks.subscriptionsList.mock.calls.map(c => c[0].customer).sort()).toEqual(['cus_new', 'cus_old']);
+  });
+
+  it('a Stripe that cannot be asked is a 500, so the event comes back', async () => {
     setPaymentsConfigured();
-    mocks.firestoreGet.mockResolvedValue({ exists: true, data: () => ({ lastStripeEventAt: 2000 }) });
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      type: 'invoice.paid',
-      created: 1500, // OLDER than the 2000 already stored
-      data: { object: { id: 'in_1', metadata: { uid: 'user-1' } } },
-    }));
+    mocks.subscriptionsList.mockRejectedValue(new Error('down'));
+    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({ data: { object } }));
     const s = await serve();
     try {
       const res = await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
-      expect(res.status).toBe(200); // still acknowledged, so Stripe does not keep retrying it
+      expect(res.status).toBe(500);
       expect(mocks.firestoreSet).not.toHaveBeenCalled();
-    } finally {
-      await s.close();
-    }
+    } finally { await s.close(); }
   });
 
-  it('applies an event newer than the one already recorded', async () => {
-    setPaymentsConfigured();
-    mocks.firestoreGet.mockResolvedValue({ exists: true, data: () => ({ lastStripeEventAt: 1000 }) });
-    mocks.webhooksConstructEvent.mockReturnValue(baseEvent({
-      type: 'invoice.paid',
-      created: 2000,
-      data: { object: { id: 'in_1', metadata: { uid: 'user-1' } } },
-    }));
-    const s = await serve();
-    try {
-      await fetch(`${s.url}/api/stripe-webhook`, { method: 'POST', headers: { 'stripe-signature': 'sig' }, body: '{}' });
-      expect(mocks.firestoreSet).toHaveBeenCalledWith(
-        'user-1', expect.objectContaining({ subscriptionStatus: 'pro', lastStripeEventAt: 2000 }), { merge: true },
-      );
-    } finally {
-      await s.close();
-    }
+  it('an event that is nothing to do with subscriptions writes nothing', async () => {
+    const res = await deliver({ type: 'customer.updated', data: { object } }, [{ status: 'active' }]);
+    expect(res.status).toBe(200);
+    expect(mocks.firestoreSet).not.toHaveBeenCalled();
   });
 
   it('an invalid signature is rejected with 400 and nothing is written', async () => {
@@ -433,5 +352,43 @@ describe('POST /api/stripe-webhook', () => {
     } finally {
       await s.close();
     }
+  });
+});
+
+// December audit, D12, D14 and D15.
+describe('payments need somewhere to record them, and a way out', () => {
+  const post = async (path: string) => {
+    mocks.verifyIdToken.mockResolvedValue({ uid: 'user-1', email: 'a@b.c', firebase: { sign_in_provider: 'password' } });
+    const s = await serve();
+    try {
+      const res = await fetch(`${s.url}${path}`, { method: 'POST', headers: { Authorization: 'Bearer t' } });
+      return { status: res.status, body: await res.json() };
+    } finally { await s.close(); }
+  };
+
+  it('payments are off without a service account, whatever Stripe has', async () => {
+    setPaymentsConfigured();
+    const saved = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    delete process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    const s = await serve();
+    try {
+      expect(await (await fetch(`${s.url}/api/payments-status`)).json()).toEqual({ enabled: false });
+    } finally { await s.close(); process.env.FIREBASE_SERVICE_ACCOUNT_JSON = saved; }
+  });
+
+  it('a Pro account cannot be sold a second subscription', async () => {
+    setPaymentsConfigured();
+    mocks.firestoreGet.mockResolvedValue({ exists: true, data: () => ({ subscriptionStatus: 'pro' }) });
+    expect((await post('/api/create-checkout-session')).status).toBe(409);
+    expect(mocks.checkoutSessionsCreate).not.toHaveBeenCalled();
+  });
+
+  it('opens the portal for the customer on the account, and says so when there is none', async () => {
+    setPaymentsConfigured();
+    mocks.portalCreate.mockResolvedValue({ url: 'https://billing.stripe.com/x' });
+    expect((await post('/api/billing-portal')).status).toBe(404);
+    mocks.firestoreGet.mockResolvedValue({ exists: true, data: () => ({ stripeCustomerId: 'cus_9' }) });
+    expect((await post('/api/billing-portal')).body.url).toBe('https://billing.stripe.com/x');
+    expect(mocks.portalCreate).toHaveBeenCalledWith(expect.objectContaining({ customer: 'cus_9' }));
   });
 });

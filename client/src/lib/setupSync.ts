@@ -22,6 +22,8 @@ export interface DirectorSetup {
   prizeStructure?: unknown;
   /** ISO, written whenever the setup is saved. */
   updatedAt?: string;
+  /** ISO. The setup was RESET, which is not the same as never saved. */
+  clearedAt?: string;
 }
 
 /** Milliseconds, or null when a timestamp is missing or unparseable. */

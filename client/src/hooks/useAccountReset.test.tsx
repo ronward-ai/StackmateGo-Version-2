@@ -5,6 +5,11 @@ const h = vi.hoisted(() => ({
   getDocs: vi.fn(),
   writeBatch: vi.fn(),
   updateDoc: vi.fn(),
+  deleteDoc: vi.fn(async (..._a: unknown[]) => {}),
+  deleteUser: vi.fn(async (..._a: unknown[]) => {}),
+  getDoc: vi.fn(async (..._a: unknown[]) => ({ data: () => ({}) as any })),
+  payments: false,
+  auth: { currentUser: null as any },
   deleteField: vi.fn(() => '__deleted__'),
   collection: vi.fn((_db: unknown, name: string) => ({ name })),
   doc: vi.fn((a: any, b: any) => ({ ref: `${a?.name ?? b}/${b}` })),
@@ -16,10 +21,12 @@ const h = vi.hoisted(() => ({
 
 vi.mock('firebase/firestore', () => ({
   getDocs: h.getDocs, writeBatch: h.writeBatch, updateDoc: h.updateDoc,
-  deleteField: h.deleteField, collection: h.collection, doc: h.doc,
+  deleteField: h.deleteField, deleteDoc: h.deleteDoc, getDoc: h.getDoc, collection: h.collection, doc: h.doc,
   query: h.query, where: h.where,
 }));
-vi.mock('@/lib/firebase', () => ({ db: {}, auth: {} }));
+vi.mock('@/lib/firebase', () => ({ db: {}, auth: h.auth }));
+vi.mock('firebase/auth', () => ({ deleteUser: h.deleteUser }));
+vi.mock('@/hooks/useSubscription', () => ({ fetchPaymentsActive: async () => h.payments }));
 vi.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ user: h.authUser, isAnonymous: h.isAnonymous, isLoading: false }),
 }));
@@ -71,7 +78,7 @@ describe('resetDevice', () => {
     // terms — or the next sign-in pulls every name straight back.
     // recentPlayers is EMPTIED, not deleted: an absent field reads as "no cloud
     // list" to every other device, which then pushed its own names back (Oct M2).
-    expect(h.updateDoc.mock.calls[0][1]).toEqual({ setup: '__deleted__', recentPlayers: [], hiddenLeagueNames: [] });
+    expect(h.updateDoc.mock.calls[0][1]).toEqual({ setup: { clearedAt: expect.any(String) }, recentPlayers: [], hiddenLeagueNames: [] });
   });
 
   it('still clears this device when the cloud write fails', async () => {
@@ -149,7 +156,7 @@ describe('deleteEverything', () => {
     await act(async () => { await result.current.deleteEverything(); });
 
     expect(h.updateDoc.mock.calls.some(([, fields]) =>
-      Array.isArray(fields?.recentPlayers) && fields.recentPlayers.length === 0 && fields?.setup === '__deleted__')).toBe(true);
+      Array.isArray(fields?.recentPlayers) && fields.recentPlayers.length === 0 && fields?.setup?.clearedAt && fields.dataDeletedAt)).toBe(true);
   });
 
   it('never deletes from users, which holds the subscription', async () => {
@@ -221,5 +228,41 @@ describe('countEverything', () => {
     // Two leagues, three results returned per league query by the stub.
     expect(counts.tournamentResults).toBe(6);
     expect(counts.seasons).toBe(2);
+  });
+});
+
+// December audit, D16.
+describe('closing the account as well', () => {
+  const signedIn = (minutesAgo: number) => {
+    h.auth.currentUser = { uid: 'alice', metadata: { lastSignInTime: new Date(Date.now() - minutesAgo * 60_000).toUTCString() } };
+  };
+  const close = async () => {
+    const { result } = renderHook(() => useAccountReset());
+    await act(async () => { await result.current.deleteEverything({ closeAccount: true }); });
+    return result.current.error;
+  };
+  beforeEach(() => { h.deleteUser.mockClear(); h.deleteDoc.mockClear(); h.payments = false; stubData({ leagues: ['L1'], seasons: ['s1'] }); });
+
+  it('removes the data, then the settings document, then the sign-in', async () => {
+    signedIn(1);
+    expect(await close()).toBeNull();
+    expect(committed.flat()).toContain('leagues/L1');
+    expect(h.deleteDoc).toHaveBeenCalledTimes(1);
+    expect(h.deleteUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes NOTHING when the sign-in is too old for Firebase to close it', async () => {
+    signedIn(60);
+    expect(await close()).toMatch(/Nothing has been deleted/);
+    expect(committed).toEqual([]);
+    expect(h.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('refuses while a subscription would carry on billing', async () => {
+    signedIn(1);
+    h.payments = true;
+    h.getDoc.mockResolvedValueOnce({ data: () => ({ subscriptionStatus: 'pro' }) });
+    expect(await close()).toMatch(/active subscription/);
+    expect(committed).toEqual([]);
   });
 });

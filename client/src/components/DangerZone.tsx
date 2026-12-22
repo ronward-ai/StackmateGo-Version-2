@@ -3,6 +3,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Checkbox } from '@/components/ui/checkbox';
 import { SettingsGroupHeader } from '@/components/ui/setting-row';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -33,9 +34,11 @@ export default function DangerZone() {
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [summary, setSummary] = useState<string | null>(null);
   const [typed, setTyped] = useState('');
+  const [closeAccount, setCloseAccount] = useState(false);
 
   const openDelete = async () => {
     setTyped('');
+    setCloseAccount(false);
     setSummary(null);
     setDeleteOpen(true);
     try {
@@ -130,12 +133,24 @@ export default function DangerZone() {
                   .
                 </p>
                 <p>
-                  It cannot be undone, and there is no backup. Your account and subscription are not
-                  affected.
+                  It cannot be undone, and there is no backup. Your sign-in and any subscription stay
+                  unless you close the account below.
                 </p>
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
+
+          <div className="flex items-start gap-2">
+            <Checkbox
+              id="danger-close-account"
+              checked={closeAccount}
+              onCheckedChange={v => setCloseAccount(v === true)}
+              className="mt-0.5"
+            />
+            <Label htmlFor="danger-close-account" className="text-caption leading-relaxed">
+              Close my account too. Your email address and sign-in are removed.
+            </Label>
+          </div>
 
           <div className="space-y-2">
             <Label htmlFor="danger-confirm" className="text-caption">
@@ -154,7 +169,7 @@ export default function DangerZone() {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               disabled={typed !== 'DELETE' || isWorking}
-              onClick={deleteEverything}
+              onClick={() => { void deleteEverything({ closeAccount }); }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Delete everything

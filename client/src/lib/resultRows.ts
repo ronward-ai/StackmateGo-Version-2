@@ -1,6 +1,6 @@
 import { ordinal } from '@/lib/ordinal';
 import { gameIsOver } from '@/lib/gameOver';
-import { payoutAmount, prizePoolFor } from '@/lib/prizePool';
+import { payoutTable, prizePoolFor } from '@/lib/prizePool';
 import { buyInOf, investedIn, bountyTakeFor } from '@/lib/resultStats';
 
 /**
@@ -242,10 +242,8 @@ export function resultRowsFor<T extends ResultPlayerLike>(
     // derivation found none, so it cannot disagree with the Payouts panel.
     let prize = 0;
     if (pos > 0 && ps?.manualPayouts) {
-      const payout = ps.manualPayouts.find((p: any) => Number(p?.position) === pos);
-      if (payout && Number(payout.percentage) > 0) {
-        prize = payoutAmount(prizePool, payout.percentage);
-      }
+      const at = ps.manualPayouts.findIndex((p: any) => Number(p?.position) === pos);
+      if (at >= 0) prize = payoutTable(prizePool, ps.manualPayouts, ps.oddUnitsToFirst)[at];
     }
     //
     // AND THE STORED FIGURE IS A TOTAL, NOT A PAYOUT. `eliminatePlayer` folds

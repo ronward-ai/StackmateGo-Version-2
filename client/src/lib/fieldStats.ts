@@ -1,4 +1,4 @@
-import { countEntries, payoutAmount, prizePoolFor, type CountedPlayer, type RakeStructure } from './prizePool';
+import { countEntries, payoutTable, prizePoolFor, type CountedPlayer, type RakeStructure } from './prizePool';
 import { payoutsOf, type PayoutPlace } from './payoutTemplates';
 import { ordinal } from './ordinal';
 
@@ -94,7 +94,7 @@ export function clockStats(field: FieldStats, currencySymbol: string, finished: 
 
 /**
  * What each paid place is worth right now — `1st £60`, `2nd £30` — from the same
- * `payoutsOf` + `payoutAmount` the Payouts panel uses, so the clock and the panel
+ * `payoutsOf` + `payoutTable` the Payouts panel uses, so the clock and the panel
  * cannot name different money. A place paying nothing (a free game, an empty
  * pool) is left out; a finished game shows none.
  */
@@ -106,8 +106,8 @@ export function clockPayouts(
   show: ClockShows = {},
 ): ClockStat[] {
   if (finished || show.clockShowPayouts === false) return [];
-  return payoutsOf(structure)
-    .map((place, i) => ({ label: ordinal(i + 1), amount: payoutAmount(field.pool, place.percentage) }))
+  return payoutTable(field.pool, payoutsOf(structure), (structure as any)?.oddUnitsToFirst)
+    .map((amount, i) => ({ label: ordinal(i + 1), amount }))
     .filter(p => p.amount > 0)
     .map(p => ({ label: p.label, value: `${currencySymbol}${p.amount.toLocaleString()}` }));
 }

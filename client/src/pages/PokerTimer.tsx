@@ -1693,7 +1693,6 @@ function PokerTimerInner({
             <div className="flex items-center gap-1 flex-shrink-0">
               <Button
                 size="sm"
-                className="bg-blue-600 hover:bg-blue-700 text-white"
                 onClick={() => setShowSignInModal(true)}
               >
                 Sign in

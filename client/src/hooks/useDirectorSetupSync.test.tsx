@@ -248,3 +248,35 @@ describe('pushing to the account', () => {
     await vi.waitFor(() => expect(h.setDoc).toHaveBeenCalledTimes(2));
   });
 });
+
+// December audit, D17: another device must not undo Reset or Delete.
+describe('an account cleared from another device', () => {
+  const pull = async (data: any) => {
+    h.getDoc.mockResolvedValue({ exists: () => true, data: () => data });
+    const r = renderHook(() => useDirectorSetupSync(target()));
+    await act(async () => { await settleRealTime(); });
+    await act(async () => { vi.advanceTimersByTime(5000); await settleRealTime(); });
+    return r;
+  };
+  const OLD = '2026-01-01T00:00:00.000Z', LATER = '2026-02-01T00:00:00.000Z';
+
+  it('a reset is not "never saved": this device does not send its copy back', async () => {
+    localStorage.setItem('setupUpdatedAt::alice', OLD);
+    await pull({ setup: { clearedAt: LATER } });
+    expect(h.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('a deletion clears what this device still holds, the old game included', async () => {
+    localStorage.setItem('setupUpdatedAt::alice', OLD);
+    localStorage.setItem('tournamentLocalProgress::alice', '{"players":[{"name":"Amy"}]}');
+    await pull({ setup: { clearedAt: LATER }, dataDeletedAt: LATER });
+    expect(localStorage.getItem('tournamentLocalProgress::alice')).toBeNull();
+    expect(h.setDoc).not.toHaveBeenCalled();
+  });
+
+  it('but leaves a game started here since, or before ever signing in', async () => {
+    localStorage.setItem('tournamentLocalProgress::alice', '{"players":[{"name":"New"}]}');
+    await pull({ setup: { clearedAt: LATER }, dataDeletedAt: LATER });
+    expect(localStorage.getItem('tournamentLocalProgress::alice')).toContain('New');
+  });
+});

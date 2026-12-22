@@ -53,6 +53,10 @@ export function useSubscription() {
   const { user, isAnonymous } = useAuth();
   const [isPro, setIsPro] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [paymentsActive, setPaymentsActive] = useState(false);
+  /** This account's own status, once its document has actually been read. */
+  const statusRef = useRef<{ uid: string; pro: boolean } | null>(null);
+  const waitersRef = useRef<Array<() => void>>([]);
 
   useEffect(() => {
     if (!user || isAnonymous) {
@@ -66,6 +70,7 @@ export function useSubscription() {
 
     fetchPaymentsActive().then(paymentsActive => {
       if (cancelled) return;
+      setPaymentsActive(paymentsActive);
 
       if (!paymentsActive) {
         // Payments not yet configured — grant Pro to all registered users,
@@ -76,7 +81,10 @@ export function useSubscription() {
       }
 
       unsub = onSnapshot(doc(db, 'users', user.id), (snap) => {
-        setIsPro(snap.data()?.subscriptionStatus === 'pro');
+        const pro = snap.data()?.subscriptionStatus === 'pro';
+        setIsPro(pro);
+        statusRef.current = { uid: user.id, pro };
+        waitersRef.current.splice(0).forEach(go => go());
         setIsLoading(false);
       }, (error) => {
         // Leave the last known value alone rather than demoting a paying
@@ -95,9 +103,6 @@ export function useSubscription() {
     };
   }, [user?.id, isAnonymous]);
 
-  const isProRef = useRef(isPro);
-  isProRef.current = isPro;
-
   /**
    * Whether this account may use a Pro feature RIGHT NOW — for a press, not a
    * render. Waits for the payments answer (bounded, above) instead of reading
@@ -107,10 +112,19 @@ export function useSubscription() {
     if (!user || isAnonymous) return false;
     const paymentsActive = await fetchPaymentsActive();
     if (!paymentsActive) return true;
-    return isProRef.current;
+    // Wait for the account's own record as well: on slow Wi-Fi it is still on its
+    // way, and a paying customer was asked to pay again (December audit, D15).
+    // Never answered is not "no" — nobody is refused on a failed read.
+    if (statusRef.current?.uid !== user.id) {
+      await new Promise<void>(resolve => {
+        waitersRef.current.push(resolve);
+        setTimeout(resolve, PAYMENTS_STATUS_TIMEOUT_MS);
+      });
+    }
+    return statusRef.current?.uid === user.id ? statusRef.current.pro : true;
   }, [user?.id, isAnonymous]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { isPro, isLoading, ensurePro };
+  return { isPro, isLoading, paymentsActive, ensurePro };
 }
 
 /** Test seam: forget the cached answer. */

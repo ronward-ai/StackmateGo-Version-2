@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   checkoutCreate: vi.fn(),
   firestoreGet: vi.fn(),
   firestoreSet: vi.fn(),
+  /** What Stripe itself says when asked. */
+  subscriptionsList: vi.fn(),
 }));
 
 vi.mock('stripe', async importOriginal => {
@@ -31,6 +33,7 @@ vi.mock('stripe', async importOriginal => {
   class NoNetworkStripe extends Real {
     constructor(key: string) {
       super(key);
+      (this as any).subscriptions = { list: mocks.subscriptionsList, retrieve: async () => ({ metadata: {} }) };
       (this as any).checkout = { sessions: { create: mocks.checkoutCreate } };
     }
   }
@@ -46,6 +49,7 @@ vi.mock('firebase-admin/firestore', () => ({
         set: (data: any, opts: any) => mocks.firestoreSet(id, data, opts),
       }),
     }),
+    runTransaction: (fn: any) => fn({ get: (ref: any) => ref.get(), set: (ref: any, d: any, o: any) => ref.set(d, o) }),
   }),
 }));
 
@@ -99,6 +103,7 @@ beforeEach(async () => {
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
   mocks.firestoreGet.mockResolvedValue({ exists: false, data: () => undefined });
   mocks.firestoreSet.mockResolvedValue(undefined);
+  mocks.subscriptionsList.mockResolvedValue({ data: [{ status: 'active', customer: 'cus_1' }] });
   mocks.checkoutCreate.mockResolvedValue({ url: 'https://checkout.stripe.com/x' });
   mocks.verifyIdToken.mockImplementation(async (t: string) => {
     if (t === 'real-user-token') return { uid: 'real-user', email: 'real@example.com', firebase: { sign_in_provider: 'password' } };
@@ -115,7 +120,7 @@ const proEvent = (uid = 'victim', created = 2000, extra: any = {}) => JSON.strin
   object: 'event',
   type: 'customer.subscription.created',
   created,
-  data: { object: { id: 'sub_1', object: 'subscription', status: 'active', metadata: { uid } } },
+  data: { object: { id: 'sub_1', object: 'subscription', status: 'active', customer: 'cus_1', metadata: { uid } } },
   ...extra,
 });
 const signed = (payload: string, secret = WEBHOOK_SECRET) =>
@@ -164,7 +169,7 @@ describe('forging a Stripe webhook to grant Pro', () => {
   });
 
   it('a genuine but OLDER event cannot undo a newer cancellation', async () => {
-    mocks.firestoreGet.mockResolvedValue({ exists: true, data: () => ({ subscriptionStatus: 'free', lastStripeEventAt: 5000 }) });
+    mocks.subscriptionsList.mockResolvedValue({ data: [{ status: 'canceled', customer: 'cus_1' }] });
     const body = proEvent('victim', 4000);
     const res = await postHook(body, { 'stripe-signature': signed(body) });
     expect(res.status).toBe(200);
@@ -172,9 +177,10 @@ describe('forging a Stripe webhook to grant Pro', () => {
   });
 
   it('a checkout that was not paid grants nothing', async () => {
+    mocks.subscriptionsList.mockResolvedValue({ data: [{ status: 'incomplete', customer: 'cus_1' }] });
     const body = JSON.stringify({
       id: 'evt_c', object: 'event', type: 'checkout.session.completed', created: 3000,
-      data: { object: { id: 'cs_1', object: 'checkout.session', payment_status: 'unpaid', metadata: { uid: 'victim' } } },
+      data: { object: { id: 'cs_1', object: 'checkout.session', payment_status: 'unpaid', customer: 'cus_1', metadata: { uid: 'victim' } } },
     });
     await postHook(body, { 'stripe-signature': signed(body) });
     expect(proWrites()).toHaveLength(0);

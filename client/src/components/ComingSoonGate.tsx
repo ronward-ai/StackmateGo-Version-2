@@ -22,6 +22,15 @@ function isGuest() {
   try { return localStorage.getItem(GUEST_KEY) === '1'; } catch { return false; }
 }
 
+function dropHomeParam(): void {
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('home')) return;
+    url.searchParams.delete('home');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+  } catch {}
+}
+
 /**
  * The landing page, and the door.
  *
@@ -85,6 +94,19 @@ export default function ComingSoonGate({ children }: { children: React.ReactNode
   const [showAuth, setShowAuth] = useState(false);
   const { user, isAnonymous, isLoading } = useAuth();
   const signedIn = !!user && !isAnonymous;
+
+  // Handing over is logging out, and logout leaves the address at `/?home=1`: "do
+  // not reopen the game I just left". Signing in is the opposite request. The
+  // console used to notice the sign-in itself and resume the night, but after
+  // launch it is not mounted to see one that happens on this page, and the next
+  // director got an empty table (December audit, D11). So the parameter goes, once,
+  // before the console renders.
+  const seenSignedOut = useRef(false);
+  if (!isLoading && !signedIn) seenSignedOut.current = true;
+  if (signedIn && seenSignedOut.current) {
+    seenSignedOut.current = false;
+    if (!PASSWORD && !guest) dropHomeParam();
+  }
 
   if (PASSWORD) {
     if (unlocked) return <>{children}</>;

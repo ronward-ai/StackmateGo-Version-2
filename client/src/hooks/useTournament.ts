@@ -1693,7 +1693,11 @@ export function useTournament(tournamentId?: string) {
     }
 
     const levels = keepStructure ? state.levels : DEFAULT_LEVELS;
-    const prizeStructure = keepStructure ? (state.prizeStructure || loadSavedPrizeStructure(storageUidRef.current)) : { buyIn: 0 };
+    const prizeStructure = {
+      ...(keepStructure ? (state.prizeStructure || loadSavedPrizeStructure(storageUidRef.current)) : { buyIn: 0 }),
+      // Every game started from here on — see payoutTable in lib/prizePool.ts.
+      oddUnitsToFirst: true,
+    };
     const settings: Settings = {
       ...(keepStructure ? state.settings : DEFAULT_SETTINGS),
       ...(options?.settings ?? {}),

@@ -4,7 +4,7 @@ import Stripe from 'stripe';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getAuth } from 'firebase-admin/auth';
-import { statusForSubscription, isNewerEvent } from './lib/subscriptionStatus';
+import { statusFromSubscriptions } from './lib/subscriptionStatus';
 import { checkRateLimit } from './lib/rateLimit';
 
 /**
@@ -90,8 +90,21 @@ async function verifiedUser(req: { headers: Record<string, unknown> }): Promise<
  * second flag to remember.
  */
 function paymentsConfigured(): boolean {
-  return !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_ID && process.env.STRIPE_WEBHOOK_SECRET);
+  return !!(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_PRICE_ID && process.env.STRIPE_WEBHOOK_SECRET)
+    // And somewhere to RECORD a payment. Without the service account nobody can be
+    // marked Pro, so "payments are on" took Go Live away from every account and
+    // gave no way to buy it back (December audit, D12).
+    && ensureAdminApp();
 }
+
+/** The events that can change whether somebody is paying. */
+const SUBSCRIPTION_EVENTS = new Set([
+  'checkout.session.completed',
+  'invoice.paid',
+  'customer.subscription.created',
+  'customer.subscription.updated',
+  'customer.subscription.deleted',
+]);
 
 const CHECKOUT_RATE_LIMIT = { max: 5, windowMs: 10 * 60 * 1000 };
 
@@ -171,10 +184,20 @@ export async function registerRoutes(app: Express, server: HTTPServer): Promise<
     const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!);
 
     try {
+      // Already paying: a second subscription would bill them twice (D15).
+      const account = (await getAdminDb()!.collection('users').doc(user.uid).get()).data();
+      if (account?.subscriptionStatus === 'pro') {
+        res.status(409).json({ error: 'This account is already Pro. Reload the page to use it.' });
+        return;
+      }
+
       const session = await stripe.checkout.sessions.create({
         mode: 'subscription',
         payment_method_types: ['card'],
-        ...(user.email ? { customer_email: user.email } : {}),
+        // The same Stripe customer as last time, so one account has one history.
+        ...(account?.stripeCustomerId
+          ? { customer: account.stripeCustomerId }
+          : user.email ? { customer_email: user.email } : {}),
         line_items: [{ price: process.env.STRIPE_PRICE_ID!, quantity: 1 }],
         // On the session AND on the subscription it creates.
         //
@@ -194,6 +217,42 @@ export async function registerRoutes(app: Express, server: HTTPServer): Promise<
       // detail, not something to hand a browser. Logged here, generic there.
       console.error('Checkout session failed:', err?.message);
       res.status(500).json({ error: 'Could not start checkout. Please try again.' });
+    }
+  });
+
+  // POST /api/billing-portal
+  // Requires: Authorization: Bearer <Firebase ID token>
+  // Returns: { url: string } — Stripe's own page to cancel or change a card.
+  // "Cancel any time" had nowhere to do it (December audit, D14). The portal must
+  // be switched on once in the Stripe dashboard (Settings, Billing, Customer portal).
+  app.post('/api/billing-portal', async (req, res) => {
+    if (!paymentsConfigured()) {
+      res.status(503).json({ error: 'Payments not configured' });
+      return;
+    }
+    const user = await verifiedUser(req);
+    if (!user) {
+      res.status(401).json({ error: 'Sign in to manage your subscription' });
+      return;
+    }
+    if (!checkRateLimit(`portal:${user.uid}`, CHECKOUT_RATE_LIMIT)) {
+      res.status(429).json({ error: 'Too many attempts. Try again in a few minutes.' });
+      return;
+    }
+    try {
+      const account = (await getAdminDb()!.collection('users').doc(user.uid).get()).data();
+      if (!account?.stripeCustomerId) {
+        res.status(404).json({ error: 'No subscription was found for this account.' });
+        return;
+      }
+      const portal = await new Stripe(process.env.STRIPE_SECRET_KEY!).billingPortal.sessions.create({
+        customer: account.stripeCustomerId,
+        return_url: `${process.env.APP_URL || 'https://stackmatego.com'}/`,
+      });
+      res.json({ url: portal.url });
+    } catch (err: any) {
+      console.error('Billing portal failed:', err?.message);
+      res.status(500).json({ error: 'Could not open your subscription. Please try again.' });
     }
   });
 
@@ -246,48 +305,35 @@ export async function registerRoutes(app: Express, server: HTTPServer): Promise<
 
       const userRef = db.collection('users').doc(uid);
 
-      const setStatus = async (subscriptionStatus: 'pro' | 'free') => {
-        // Ordering, not just dedupe. Stripe does not guarantee delivery order
-        // and retries for up to three days — without this, a retried
-        // invoice.paid arriving after a customer.subscription.deleted had
-        // already been processed would re-grant Pro permanently, because the
-        // retry has no way to know anything superseded it. set(...,
-        // {merge:true}) already makes an EXACT duplicate delivery idempotent
-        // in value; this is what makes an OUT-OF-ORDER one idempotent too.
-        const existing = await userRef.get();
-        const storedCreated = existing.exists ? (existing.data()?.lastStripeEventAt ?? null) : null;
-        if (!isNewerEvent(event.created, storedCreated)) {
-          console.warn('Stripe webhook: ignoring stale/duplicate event', event.type, event.id, 'for', uid);
-          return;
-        }
-        await userRef.set(
-          { subscriptionStatus, updatedAt: new Date().toISOString(), lastStripeEventAt: event.created },
-          { merge: true }
-        );
-      };
+      if (!SUBSCRIPTION_EVENTS.has(event.type)) {
+        res.json({ received: true });
+        return;
+      }
 
       try {
-        if (event.type === 'checkout.session.completed') {
-          // Only when Stripe says the money actually arrived — this event
-          // used to grant Pro unconditionally.
-          if (obj.payment_status === 'paid') await setStatus('pro');
-        } else if (event.type === 'invoice.paid') {
-          await setStatus('pro');
-        } else if (event.type === 'customer.subscription.created' || event.type === 'customer.subscription.updated') {
-          // `created` carries a status too, and it is not always active: a
-          // subscription whose first payment needs 3-D Secure is created
-          // `incomplete`, and granting Pro on sight kept it Pro until it
-          // expired. Same mapping as an update (October audit, Low).
-          // Was unhandled entirely — a subscription going past_due or unpaid
-          // kept Pro forever, because only a hard `deleted` ever took it away.
-          // See server/lib/subscriptionStatus.ts for the policy: a failed
-          // payment loses Pro immediately; a cancel-at-period-end subscription
-          // needs no special case here, because Stripe leaves status at
-          // 'active' for the whole remaining period regardless.
-          await setStatus(statusForSubscription(obj.status));
-        } else if (event.type === 'customer.subscription.deleted') {
-          await setStatus('free');
-        }
+        // The event says only "look again"; what is written is what Stripe says
+        // NOW. It used to be worked out from the event itself, in the order events
+        // were stamped, and Stripe stamps whole seconds: an `incomplete` creation
+        // and the payment that completed it in the same second left a paying
+        // customer on Free (December audit, D13). Asking makes a late, repeated or
+        // reordered event harmless, and a checkout that was not paid grants
+        // nothing, because its subscription is not active.
+        //
+        // Inside a transaction, so two events for one account take turns and the
+        // later answer is the one that stays.
+        const eventCustomer = typeof obj.customer === 'string' ? obj.customer : obj.customer?.id;
+        await db.runTransaction(async tx => {
+          const stored = (await tx.get(userRef)).data()?.stripeCustomerId as string | undefined;
+          const customers = Array.from(new Set([eventCustomer, stored].filter(Boolean))) as string[];
+          const subscriptions = (await Promise.all(customers.map(customer =>
+            stripe.subscriptions.list({ customer, status: 'all', limit: 100 })))).flatMap(page => page.data);
+          const { status, customer } = statusFromSubscriptions(subscriptions as any[], uid);
+          tx.set(userRef, {
+            subscriptionStatus: status,
+            updatedAt: new Date().toISOString(),
+            ...(customer ?? eventCustomer ?? stored ? { stripeCustomerId: customer ?? eventCustomer ?? stored } : {}),
+          }, { merge: true });
+        });
       } catch (err: any) {
         // Let Stripe retry rather than losing the upgrade.
         console.error('Stripe webhook: could not write user', uid, err?.message);

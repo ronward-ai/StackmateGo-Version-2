@@ -26,10 +26,14 @@ import express, { type Express } from "express";
  */
 export const RAW_BODY_PATHS = ['/api/stripe-webhook'];
 
+/**
+ * `inflate: false`: neither the app nor Stripe sends a compressed body, and
+ * unpacking one is how a small request got round the size limit (December audit, D18).
+ */
 export function installBodyParsers(app: Express): void {
   for (const path of RAW_BODY_PATHS) {
-    app.use(path, express.raw({ type: 'application/json', limit: '1mb' }));
+    app.use(path, express.raw({ type: 'application/json', limit: '1mb', inflate: false }));
   }
-  app.use(express.json({ limit: '1mb' })); // Limit request size
-  app.use(express.urlencoded({ extended: false, limit: '1mb' }));
+  app.use(express.json({ limit: '1mb', inflate: false })); // Limit request size
+  app.use(express.urlencoded({ extended: false, limit: '1mb', inflate: false }));
 }

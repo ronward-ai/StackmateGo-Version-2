@@ -185,14 +185,40 @@ export function payoutAmount(pool: number, percentage: number | null | undefined
 }
 
 /**
+ * What every place pays, in the order the places are listed.
+ *
+ * Whole units floor, so a £95 pot at 60/30/10 paid 57, 28 and 9 — £94, and the
+ * odd pound went nowhere (December audit, D21). With `oddUnitsToFirst` it goes to
+ * first place, as it does at a table. The flag is set on games started since; a
+ * game without it pays exactly what it always showed, so no past night changes.
+ * Only when the places add up to the whole pool: a director paying out 90% has
+ * said what happens to the rest.
+ */
+export function payoutTable(
+  pool: number,
+  payouts: readonly { position?: number; percentage?: number | null }[],
+  oddUnitsToFirst?: boolean,
+): number[] {
+  const amounts = payouts.map(p => payoutAmount(pool, p.percentage));
+  const total = payouts.reduce((s, p) => s + (Number(p.percentage) || 0), 0);
+  if (!oddUnitsToFirst || !Number.isFinite(pool) || Math.abs(total - 100) > 0.001) return amounts;
+  const first = Math.max(0, payouts.findIndex(p => Number(p.position) === 1));
+  const odd = Math.floor(pool) - amounts.reduce((s, a) => s + a, 0);
+  if (odd > 0 && amounts[first] > 0) amounts[first] += odd;
+  return amounts;
+}
+
+/**
  * The payout for a finishing place, from the pool as it stands for this roster —
  * the same arithmetic the bust-out uses to pay a player. A function of the place,
  * so a re-pricing can ask it for any place (October audit, M7).
  */
 export function payoutForPlace(
   players: CountedPlayer[],
-  structure: (RakeStructure & { manualPayouts?: Array<{ position: number; percentage: number }> }) | null | undefined,
+  structure: (RakeStructure & { manualPayouts?: Array<{ position: number; percentage: number }>; oddUnitsToFirst?: boolean }) | null | undefined,
 ): (position: number) => number {
   const { net } = prizePoolFor(players, structure ?? undefined);
-  return position => payoutAmount(net, structure?.manualPayouts?.find(p => p.position === position)?.percentage);
+  const payouts = structure?.manualPayouts ?? [];
+  const amounts = payoutTable(net, payouts, structure?.oddUnitsToFirst);
+  return position => amounts[payouts.findIndex(p => p.position === position)] ?? 0;
 }

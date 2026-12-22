@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { readScoped, writeScoped } from '@/lib/scopedStorage';
+import { readScoped, writeScoped, forgetDeletedAccount } from '@/lib/scopedStorage';
 import {
   canApplyRemoteSetup,
   isRemoteSetupNewer,
@@ -109,7 +109,22 @@ export function useDirectorSetupSync(target: SetupTarget) {
         pullSettledForRef.current = uid;
         const settled = () => { if (!cancelled) setPullsSettled(n => n + 1); };
 
+        // Deleted from another device since this one last looked. What this device
+        // still holds is part of what was deleted — names included, in the backup of
+        // an old game — and used to be pushed straight back (December audit, D17).
+        if (forgetDeletedAccount(uid, snap.data()?.dataDeletedAt)) {
+          window.location.href = '/?home=1';
+          return;
+        }
+
         const remote = snap.exists() ? (snap.data()?.setup as DirectorSetup | undefined) : undefined;
+        if (remote?.clearedAt && !remote.settings) {
+          // Reset on another device. Not "nothing saved yet": this device's copy is
+          // the one that was cleared. It is kept here and sent only once changed.
+          lastPushedRef.current = currentFingerprint();
+          settled();
+          return;
+        }
         if (!remote) {
           // The account has nothing yet. An empty baseline means this device's
           // setup differs from it and is therefore pushed up — which is how a

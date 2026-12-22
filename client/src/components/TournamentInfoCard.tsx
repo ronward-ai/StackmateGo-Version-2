@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { payoutsOf } from '@/lib/payoutTemplates';
 import { fieldStats, shortChips } from '@/lib/fieldStats';
-import { countEntries, payoutAmount, prizePoolFor } from '@/lib/prizePool';
+import { countEntries, payoutTable, prizePoolFor } from '@/lib/prizePool';
 import { gameNumberFor, seasonLine } from "@/lib/seasonProgress";
 import ChipChopCalculator from './ChipChopCalculator';
 import { useLeague } from '@/hooks/useLeague';
@@ -261,8 +261,8 @@ export default function TournamentInfoCard({ tournament, league, leaguePlayers =
   // the chop calculator both read this — they used to compute it separately
   // from the same two inputs, which is how two figures for one number start.
   const payoutAmounts = useMemo(
-    () => payoutsOf(p).map((po) => payoutAmount(pool, po.percentage)),
-    [p?.manualPayouts, pool],
+    () => payoutTable(pool, payoutsOf(p), p?.oddUnitsToFirst),
+    [p?.manualPayouts, p?.oddUnitsToFirst, pool],
   );
 
   const startChips = p?.startingChips || 10000;

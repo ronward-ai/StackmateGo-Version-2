@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 import { isUnlimited } from '@/lib/entryLimits';
 import { gameIsOver, winnerOf } from '@/lib/gameOver';
 import { fieldStats, shortChips } from '@/lib/fieldStats';
-import { countEntries, payoutAmount, prizePoolFor } from '@/lib/prizePool';
+import { countEntries, payoutTable, prizePoolFor } from '@/lib/prizePool';
 import { bountyTakeFor } from '@/lib/resultStats';
 import { withNormalisedPayouts } from '@/lib/payoutTemplates';
 import { seasonLine } from '@/lib/seasonProgress';
@@ -113,7 +113,7 @@ export default function ParticipantTournamentInfoCard({ tournament }: { tourname
                 </div>
                 <div className="space-y-1.5">
                   {p.manualPayouts.map((po: any, i: number) => {
-                    const amount = payoutAmount(pool, po.percentage);
+                    const amount = payoutTable(pool, p.manualPayouts, p.oddUnitsToFirst)[i];
                     const finisher = players.find((pl: any) => pl.position === i + 1);
                     const bountyBonus = (() => {
                       // One derivation, shared with the results table and the

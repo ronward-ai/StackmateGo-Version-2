@@ -596,6 +596,26 @@ is left of it dispatches the CustomEvents listed below as heard by nothing. Its 
 and unused payload went with the October audit. It is a candidate for deletion with those events, not
 a place to put a write.
 
+### A payload in flight counts as sent, and a snapshot changes only what it has news of
+
+December audit, D26, and a second loop found while fixing it. Both are worst on exactly the patchy hotspot
+nights recorded above.
+
+**`lib/writeGuard.ts`** is what every sync effect asks before writing. They remembered only what had been
+ACKNOWLEDGED: the SDK echoes each unsent write straight back, the effect re-ran, and the payload in flight
+looked unsent — 514 writes for one bust-out offline. A skipped or failed write reopens the question, so the
+retry rule stands. **Any new sync takes a `createWriteGuard()`**, not a ref of its own.
+
+**`lib/snapshotFields.ts`** decides what a snapshot may change on the DRIVING console, for everything but the
+roster. The handler took the clock, settings, structure and prize structure at face value, but a game is
+written in pieces and each piece's echo carries the OLD values of the pieces not sent yet: breaking a table
+changes the players and the table count, the players' echo put the count back, that was written, and the two
+fought without end. A field the document has not CHANGED is not news, and neither is a snapshot this console
+wrote itself (`writtenBy`). Watching, or having just taken control, passes `previous: null` and takes it all.
+
+`deadConnection.scenario.test.tsx` runs the REAL page and the REAL SDK with the network off. It is the test
+`writeStorm` could not be, because its fake acknowledges at once.
+
 ### A device must never write to a tournament it has not read
 
 `PokerTimer` has three direct `updateDoc` sync effects that bypass the broadcast chain by design.
@@ -3042,6 +3062,13 @@ two actions. See "Recent Players is the one list of names".
 debounced write per change. Firestore's free allowance is 50k reads and 20k writes a day. The
 live-game sync that runs while a tournament is actually played dwarfs it.
 
+**Cleared is not the same as never saved** (December audit, D17). Reset writes `setup: { clearedAt }`; a missing
+`setup` made every other device send its copy back. Delete also stamps `dataDeletedAt`, and a device whose data
+is older clears itself when it next opens (`forgetDeletedAccount`).
+
+**Delete everything can close the account too** (D16): asked BEFORE anything is deleted, because Firebase closes
+an account only just after signing in, and refused while a subscription would go on billing.
+
 ### Deleting an account's data has ONE safe order, and it is not alphabetical
 
 `lib/accountWipe.ts`'s `DELETION_ORDER` is load-bearing. `seasons`, `leaguePlayers` and
@@ -3696,6 +3723,18 @@ bust-out that caused both, this prompt could not see it and opened on top. Askin
 directly closes that window, the way `shouldPromptForFinalTable()` already did; a break also evens the
 tables that remain, so it is the question to answer.
 
+**The prompt is `components/TableBalancePrompt.tsx`, at PAGE level** (December audit, D3) — the final-table
+prompt's old fault, left in its neighbour: it lived in the Seating tab, so knocking out from Players reached
+7 v 3 in silence. Open is DERIVED from the predicate, not stored; a dismissal is dropped once the tables even
+out. *Manual* turns on Move Players, whose switch is lifted to the page.
+
+### Editing the blind structure and the clock
+
+December audit, D27 to D29. A level field is a DRAFT until it is left, and commits only a change: clearing
+"15" used to store 0 and the clock moved on. `retimeLevel` keeps the time already PLAYED when the current
+level's length changes, and `setBlindLevels` goes through it, so a structure loaded before the start sets the
+clock. Deleting the level being played moves on, not back. Sync Level Durations leaves breaks alone.
+
 ### A rebuy keeps the chair; a re-entry does not
 
 `eliminatePlayer` records where a player was sitting as `seatInfo`, and `lib/seating.ts`'s
@@ -3983,6 +4022,22 @@ merge keeps the original night) and stamps `correctedAt`, which History shows.
 
 `leagueSeasons.scenario.test.tsx` plays it: a night, the next night, then the first reopened with no
 recorder memory and corrected — that night's results right, the second night untouched.
+
+### Money, dates and old names in the league's record
+
+December audit, D6 to D10 and D31; `leagueSeasons.scenario.test.tsx` plays each.
+
+- **Money is corrected in place** (`moneyDue`, `setResultMoney`): `prizeMoney` alone, never withdrawn and
+  re-recorded, so nothing is rescored. `updatePrizeStructure` re-prices whoever is already out, but **not on a
+  finished game**, where a change is next week's structure.
+- **A corrected old night keeps its date** (`playedAtFor`), read before anything is withdrawn.
+- **An alias is a guess about who a spelling means**, and loses to a person in the game under that name.
+  `othersIn(players)` is passed to every name lookup. Adding a name that is somebody's OLD name asks who it is;
+  "someone new" is stored as `Player.distinctFrom`.
+- **Seasons are listed by document, never deduplicated by name.** Deleting the current one moves
+  `activeSeasonId` first. A dangling pointer, or a game in play in a deleted season, is acted on only when the
+  SERVER says the season is gone (`useSeasonGone`).
+- **Closing Manage League puts tonight's league back** (`leagueToReturnTo`).
 
 ### The season's games are a bar, not a list
 
@@ -4334,6 +4389,9 @@ default and a rebuy is not** — a re-entry is a fresh entry into the tournament
 for bounties. Spelling that as `?? true` in one file and `|| false` in another is how it drifts, so
 it now lives only in `entryCosts`.
 
+**The odd pound goes to 1st** — `payoutTable` (December audit, D21), when the structure says `oddUnitsToFirst`,
+set on every game started since. A game without it pays what it always showed, so no past night changes.
+
 ### Payments: `users` is read-only to clients, and the uid rides on the subscription
 
 `users` holds `subscriptionStatus` and its only writer is the Stripe webhook through the Admin SDK,
@@ -4404,16 +4462,17 @@ out of NOT special-casing cancellation, not from adding logic for it.
 **`customer.subscription.created` takes the same mapping** (October audit, Low). It granted Pro on
 sight, and a subscription whose first payment needs 3-D Secure is created `incomplete`.
 
-**Ordering, not just dedupe.** Every Stripe event carries `event.created`; before writing, the webhook
-reads the user's stored `lastStripeEventAt` and skips anything not strictly newer
-(`isNewerEvent()`, same module). Stripe does not guarantee delivery order and retries for up to three
-days — without this, a retried `invoice.paid` arriving after a `customer.subscription.deleted` had
-already been processed would re-grant Pro permanently, because the retry has no way to know anything
-superseded it. Combined with the write already being `set(..., {merge:true})`, this also makes an
-exact duplicate delivery a no-op, without a separate event-id ledger collection to maintain.
+**The event says only "look again"; what is written is what Stripe says NOW** (December audit, D13). The
+webhook used to work Pro out from the event, ordered by `event.created` — whole seconds — so an `incomplete`
+creation and the payment that completed it in the same second left a paying customer on Free. It now lists the
+customer's subscriptions inside a Firestore transaction and writes `statusFromSubscriptions`: Pro if any one of
+them is paying. A late, repeated or reordered event is therefore harmless. `users/{uid}` carries
+`stripeCustomerId`, which checkout reuses and **`/api/billing-portal`** opens (Settings, **Manage
+subscription**, shown only to somebody paying). The portal must be switched on once in the Stripe dashboard.
 
-`checkout.session.completed` only grants Pro when `obj.payment_status === 'paid'` — it used to grant
-unconditionally on that event type alone.
+**`paymentsConfigured()` also needs the service account** (D12). Without it nobody can be marked Pro, so
+payments "on" took Go Live from every account. Checkout refuses an account that is already Pro, and `ensurePro`
+waits for the account's own record, bounded, answering yes if it never comes (D15).
 
 ### The app speaks through `lib/speak.ts`, and picks no voice
 
@@ -4547,6 +4606,14 @@ to type over. `ui/date-range-picker.tsx` now sets `color-scheme: dark` (a light 
 and calls `showPicker()` on a click anywhere in the box, in a `try` so a browser that refuses it
 still takes typing. Verified in real Chromium: one click on the TEXT opened a dark calendar. Any
 future `<input type="date">` needs the same two things.
+
+### League settings save on an EDIT, never because the object changed
+
+December audit, D1 and D2. An effect in the always-mounted `LeagueSettingsDialog` saved `settings` 400ms after
+they changed. On a slow connection that was the DEFAULTS over the league's real scheme; and every save came
+back as a new object, so it saved for ever. Saving lives in `useLeagueSettings` now: `markEdited()` is called by
+the director's own actions, nothing is sent until the saved copy has been read (an empty offline cache is not
+an answer), and an edit made before it arrived loses to it. **Any new setter there must call `markEdited()`.**
 
 ### The Points tab is chosen by looking, not by reading
 
@@ -4735,8 +4802,8 @@ says **Coming soon.** with the code box beneath (the hero line starts *Coming so
 box was built and taken out the same day, to keep privacy work for later) ("Get early access" read as a sign-up that does not exist), and the
 footer's link is **Open StackMate**, since the footer is shared with the prerendered Learn pages and
 cannot know which mode the site is in.
-Launch is therefore one step, delete the variable on Railway, **once Dec D11 is fixed**: signing back in from this page
-does not resume the live game, because `PokerTimer` is not mounted to see the sign-in. QR links, the director route and Learn
+Launch is therefore one step, delete the variable on Railway: signing in on this page
+drops `?home=1` (`dropHomeParam`), which is what lets the console resume the night for the next director (Dec D11). QR links, the director route and Learn
 are outside the gate either way. The Free/Pro line for accounts is undecided and left as it is (Go Live
 and New Season ask `ensurePro`, which is everyone while payments are off). The devstub renders the
 signed-out case when localStorage `devstub_signed_out` is `1`. `ComingSoonGate.test.tsx` covers both
@@ -5158,6 +5225,9 @@ collection's list and every private get is 403. Re-run that after any hand deplo
 
 ## Working style that has paid off here
 
+- **After any dependency change, check there is ONE `@firebase/app`** in the lockfile. Moving Firebase up and back
+  left two; the app would not start ("Component firestore has not been registered yet") and only the suites that
+  load the real SDK said so. Change named packages (`npm update body-parser`), not `npm audit fix` wholesale.
 - **Measure before and after.** A `manualChunks` catch-all once silently cancelled a lazy import;
   only inspecting the built chunks caught it.
 - **Check tests can fail.** Mutation-testing the listener registry found a real coverage gap that

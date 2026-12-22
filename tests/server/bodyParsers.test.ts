@@ -111,3 +111,25 @@ describe('body parsers', () => {
     expect(RAW_BODY_PATHS).toEqual(['/api/stripe-webhook']);
   });
 });
+
+// December audit, D18.
+describe('a compressed body', () => {
+  it('is refused rather than unpacked, on every path', async () => {
+    const { gzipSync } = await import('zlib');
+    const app = express();
+    installBodyParsers(app);
+    app.post('/x', (_req, res) => { res.json({ ok: true }); });
+    app.post('/api/stripe-webhook', (_req, res) => { res.json({ ok: true }); });
+    const server = await new Promise<any>(r => { const s = app.listen(0, () => r(s)); });
+    try {
+      for (const path of ['/x', '/api/stripe-webhook']) {
+        const res = await fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'content-encoding': 'gzip' },
+          body: gzipSync(Buffer.from('{"a":1}')) as any,
+        });
+        expect(res.status).toBe(415);
+      }
+    } finally { server.close(); }
+  });
+});

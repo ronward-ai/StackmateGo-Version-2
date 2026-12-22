@@ -31,20 +31,18 @@ export function statusForSubscription(status: SubscriptionStatus): 'pro' | 'free
 }
 
 /**
- * Whether an incoming Stripe event should be applied, given the `created`
- * timestamp (Unix seconds) already recorded for this user.
- *
- * Stripe does not guarantee delivery order and retries for up to three days.
- * Without this, a retried `invoice.paid` arriving after a
- * `customer.subscription.deleted` had already been processed would re-grant
- * Pro permanently — the retry doesn't know anything superseded it.
- *
- * `null`/`undefined` stored means "nothing recorded yet" — always accept.
- * Equal timestamps are rejected, not just older ones: the same event
- * redelivered must not re-run its write a second time for no reason, even
- * though the write itself would be harmless (`set` with `merge: true`).
+ * What an account is, from every subscription Stripe holds for it: Pro if any one
+ * of them is. An old cancelled subscription must not take Pro from somebody who has
+ * since subscribed again. A subscription stamped with ANOTHER account's uid (one
+ * card, two logins) counts for that account, not this one.
  */
-export function isNewerEvent(incomingCreated: number, storedCreated: number | null | undefined): boolean {
-  if (storedCreated === null || storedCreated === undefined) return true;
-  return incomingCreated > storedCreated;
+export function statusFromSubscriptions(
+  subscriptions: readonly { status: SubscriptionStatus; metadata?: Record<string, string> | null; customer?: string | { id: string } | null }[],
+  uid: string,
+): { status: 'pro' | 'free'; customer?: string } {
+  const paying = subscriptions
+    .filter(s => !s.metadata?.uid || s.metadata.uid === uid)
+    .find(s => statusForSubscription(s.status) === 'pro');
+  const customer = typeof paying?.customer === 'string' ? paying.customer : paying?.customer?.id;
+  return { status: paying ? 'pro' : 'free', ...(customer ? { customer } : {}) };
 }

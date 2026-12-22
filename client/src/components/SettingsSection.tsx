@@ -14,6 +14,7 @@ import { downscaleImage } from '@/lib/imageDownscale';
 import { eventNameOf } from '@/lib/eventName';
 import ResultColumnsPicker from '@/components/ResultColumnsPicker';
 import DangerZone from '@/components/DangerZone';
+import ManageSubscription from '@/components/ManageSubscription';
 
 /**
  * The piping treatments, in the order they escalate.
@@ -381,6 +382,7 @@ export default function SettingsSection({ tournament }: SettingsSectionProps) {
 
             {/* Last, and below everything else, because it is the one block
                 here nobody should reach by accident. */}
+            <ManageSubscription />
             <DangerZone />
           </div>
         </CardContent>

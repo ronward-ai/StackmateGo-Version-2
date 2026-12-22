@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { statusForSubscription, isNewerEvent } from './subscriptionStatus';
+import { statusForSubscription, statusFromSubscriptions } from './subscriptionStatus';
 
 describe('statusForSubscription', () => {
   it('active and trialing are pro', () => {
@@ -35,23 +35,16 @@ describe('statusForSubscription', () => {
   });
 });
 
-describe('isNewerEvent', () => {
-  it('accepts anything when nothing is stored yet', () => {
-    expect(isNewerEvent(100, null)).toBe(true);
-    expect(isNewerEvent(100, undefined)).toBe(true);
+describe('statusFromSubscriptions', () => {
+  const sub = (status: string, over: any = {}) => ({ status, metadata: { uid: 'u1' }, customer: 'cus_1', ...over });
+  it('is Pro when any one subscription is, whatever happened to the others', () => {
+    expect(statusFromSubscriptions([sub('canceled'), sub('active', { customer: 'cus_2' })], 'u1')).toEqual({ status: 'pro', customer: 'cus_2' });
   });
-
-  it('accepts a strictly newer event', () => {
-    expect(isNewerEvent(200, 100)).toBe(true);
+  it('is Free with none, or none paying', () => {
+    expect(statusFromSubscriptions([], 'u1').status).toBe('free');
+    expect(statusFromSubscriptions([sub('incomplete'), sub('past_due')], 'u1').status).toBe('free');
   });
-
-  it('rejects an older event — the out-of-order retry case', () => {
-    expect(isNewerEvent(100, 200)).toBe(false);
-  });
-
-  // Not just >=: the SAME event redelivered must not re-run its write, even
-  // though the write itself would be harmless.
-  it('rejects an equal timestamp — a redelivered duplicate, not a new event', () => {
-    expect(isNewerEvent(150, 150)).toBe(false);
+  it('does not count a subscription that names another account', () => {
+    expect(statusFromSubscriptions([sub('active', { metadata: { uid: 'u2' } })], 'u1').status).toBe('free');
   });
 });

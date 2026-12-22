@@ -42,6 +42,7 @@ export const DEFAULT_PRIZE_STRUCTURE: PrizeStructure = {
   rebuyChips: 10000,
   addonChips: 10000,
   addonAvailableLevel: 6,
+  oddUnitsToFirst: true,
   manualPayouts: [
     { position: 1, percentage: 60 },
     { position: 2, percentage: 30 },

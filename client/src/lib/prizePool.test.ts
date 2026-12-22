@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculatePrizePool, countEntries, entryCosts, payoutAmount, prizePoolFor } from './prizePool';
+import { calculatePrizePool, countEntries, entryCosts, payoutAmount, prizePoolFor, payoutTable } from './prizePool';
 
 /**
  * Characterisation tests for the canonical prize pool calculation.
@@ -270,5 +270,23 @@ describe('payoutAmount', () => {
     expect(payoutAmount(100, NaN)).toBe(0);
     expect(payoutAmount(100, -20)).toBe(0);
     expect(payoutAmount(NaN, 50)).toBe(0);
+  });
+});
+
+// December audit, D21.
+describe('payoutTable', () => {
+  const split = [60, 30, 10].map((percentage, i) => ({ position: i + 1, percentage }));
+  it('gives the odd pound to first, so the places add up to the pool', () => {
+    expect(payoutTable(95, split, true)).toEqual([58, 28, 9]);
+  });
+  it('pays an older game exactly what it always showed', () => {
+    expect(payoutTable(95, split)).toEqual([57, 28, 9]);
+  });
+  it('leaves the rest alone when the places do not claim all of it', () => {
+    expect(payoutTable(95, split.slice(0, 2), true)).toEqual([57, 28]);
+  });
+  it('finds first by its place, not its row, and an empty pool pays nobody', () => {
+    expect(payoutTable(95, [...split].reverse(), true)).toEqual([9, 28, 58]);
+    expect(payoutTable(0, split, true)).toEqual([0, 0, 0]);
   });
 });

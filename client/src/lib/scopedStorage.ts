@@ -348,3 +348,30 @@ export function clearScopedStorage(uid: string | null | undefined): void {
 
   for (const key of targets) safeRemove(key);
 }
+
+const deletionSeenKey = (uid: string) => `accountDeletionSeen::${uid}`;
+
+/** This device carried out (or has obeyed) the deletion stamped `deletedAt`. */
+export function markDeletionSeen(uid: string, deletedAt: string): void {
+  try { localStorage.setItem(deletionSeenKey(uid), deletedAt); } catch {}
+}
+
+/**
+ * Obey a deletion made on another device: true when this device held data from
+ * before it, which is now cleared and the page must reload.
+ *
+ * Judged by when this device last synced the account's setup. One that never has is
+ * a new device, perhaps with a game started before signing in, and is left alone.
+ * Asked once per deletion, and only if that can be remembered, or a browser that
+ * cannot store anything would reload for ever.
+ */
+export function forgetDeletedAccount(uid: string, deletedAt: unknown): boolean {
+  if (typeof deletedAt !== 'string' || !deletedAt) return false;
+  if (safeGet(deletionSeenKey(uid)) === deletedAt) return false;
+  const synced = Date.parse(readScoped('setupUpdatedAt', uid) ?? '');
+  markDeletionSeen(uid, deletedAt);
+  if (safeGet(deletionSeenKey(uid)) !== deletedAt) return false;
+  if (!Number.isFinite(synced) || synced > Date.parse(deletedAt)) return false;
+  clearScopedStorage(uid);
+  return true;
+}

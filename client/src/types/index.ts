@@ -184,6 +184,8 @@ export interface Settings {
 }
 
 export interface PrizeStructure {
+  /** The odd pounds left by whole-unit payouts go to 1st (lib/prizePool.ts). Absent on older games. */
+  oddUnitsToFirst?: boolean;
   buyIn: number;
   rebuyAmount?: number;
   addonAmount?: number;

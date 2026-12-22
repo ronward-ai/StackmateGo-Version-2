@@ -171,3 +171,28 @@ describe('the front door, after launch (no access code)', () => {
     expect(screen.getByText('SIGN IN DIALOG')).toBeTruthy();
   });
 });
+
+// December audit, D11: handing over is logging out, and after launch the next
+// director signs in on this page rather than in the console.
+describe('signing in on the front door', () => {
+  const at = () => window.location.pathname + window.location.search;
+  const signIn = async (code: string) => {
+    window.history.replaceState(null, '', '/?home=1&debug=1');
+    const Gate = await loadGate(code);
+    const r = render(<Gate><div>THE CONSOLE</div></Gate>);
+    auth.state = { user: { id: 'u1' }, isAnonymous: false, isLoading: false };
+    r.rerender(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(!!screen.queryByText('THE CONSOLE')).toBe(!code);
+  };
+  it('drops "do not reopen my game", so the console resumes the night', async () => {
+    await signIn('');
+    expect(at()).toBe('/?debug=1');
+  });
+  it('leaves it alone for somebody already signed in, who asked for it', async () => {
+    window.history.replaceState(null, '', '/?home=1');
+    auth.state = { user: { id: 'u1' }, isAnonymous: false, isLoading: false };
+    const Gate = await loadGate('');
+    render(<Gate><div>THE CONSOLE</div></Gate>);
+    expect(at()).toBe('/?home=1');
+  });
+});
