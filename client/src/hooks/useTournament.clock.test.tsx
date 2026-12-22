@@ -75,3 +75,58 @@ describe('the clock and the end of the game agree', () => {
     expect(h.result.current.getCurrentBlinds()).not.toBe('Finished');
   });
 });
+
+// December audit, D27, D28 and D29: what editing the structure does to the clock.
+describe('editing the structure', () => {
+  const L = (n: number, d: number) => Array.from({ length: n }, (_, i) => ({ small: 10 * (i + 1), big: 20 * (i + 1), ante: 0, duration: d }));
+  const running = (minutes: number) => {
+    const h = renderHook(() => useTournament(undefined));
+    act(() => { h.result.current.startTimer(); });
+    act(() => { vi.advanceTimersByTime(minutes * 60_000); });
+    return h;
+  };
+
+  it('keeps the time already played when the current level gets longer', () => {
+    const h = running(4);
+    act(() => { h.result.current.updateBlindLevel(0, { duration: 1200 }); });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(h.result.current.state.secondsLeft).toBe(1200 - 241);
+    expect(h.result.current.state.currentLevel).toBe(0);
+  });
+
+  it('the same length again does not restart the level', () => {
+    const h = running(4);
+    act(() => { h.result.current.updateBlindLevel(0, { duration: 600 }); });
+    expect(h.result.current.state.secondsLeft).toBe(360);
+  });
+
+  it('a structure loaded before the start sets the clock', () => {
+    const h = renderHook(() => useTournament(undefined));
+    act(() => { h.result.current.setBlindLevels(L(5, 1200) as any); });
+    expect(h.result.current.state.secondsLeft).toBe(1200);
+  });
+
+  it('a structure shorter than the level being played lands on its last level', () => {
+    const h = running(21);
+    expect(h.result.current.state.currentLevel).toBe(2);
+    act(() => { h.result.current.setBlindLevels(L(2, 900) as any); });
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(h.result.current.state.currentLevel).toBe(1);
+    expect(h.result.current.state.secondsLeft).toBe(899);
+    expect(h.result.current.state.isRunning).toBe(true);
+  });
+
+  it('deleting the level being played moves on, not back', () => {
+    const h = running(11);
+    act(() => { h.result.current.removeLevel(1); });
+    const s = h.result.current.state;
+    expect(s.levels[s.currentLevel].big).toBe(200);
+  });
+
+  it('a free game is still free after a reload', () => {
+    const h = renderHook(() => useTournament(undefined));
+    act(() => { h.result.current.updatePrizeStructure({ buyIn: 0 }); });
+    h.unmount();
+    expect(renderHook(() => useTournament(undefined)).result.current.state.prizeStructure?.buyIn).toBe(0);
+  });
+});

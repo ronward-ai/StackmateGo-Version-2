@@ -44,31 +44,39 @@ const TEMPLATES: Record<string, { label: string; duration: number; blinds: [numb
 };
 
 // Compact editable number cell for the blind levels table
+//
+// A DRAFT while it is typed in, committed once when the field is left (or on
+// Enter), and only if it changed. It used to commit every keystroke, so clearing
+// "15" to type "20" set the level being played to NO minutes and the clock moved
+// on; and committing an unchanged value on blur restarted the level for a tap in
+// and out (December audit, D27). Left empty it goes back to what it was, except
+// where the floor is 0, which has always meant "none" (antes).
 function LevelInput({
-  value, onChange, onBlur, disabled, min = 0, label
+  value, onCommit, disabled, min = 0, label
 }: {
-  value: number; onChange: (v: number) => void;
-  onBlur?: (v: number) => void; disabled?: boolean; min?: number;
+  value: number; onCommit: (v: number) => void;
+  disabled?: boolean; min?: number;
   /** What a screen reader announces: the column headers are visual only, so
    *  each field names its own row and column ("Level 3 big blind"). */
   label: string;
 }) {
+  const shown = value === 0 && !disabled ? '' : value.toString();
+  const [draft, setDraft] = useState<string | null>(null);
+  const commit = () => {
+    if (draft !== null && draft !== shown) {
+      const next = commitNumber(draft, { min, max: Number.MAX_SAFE_INTEGER, fallback: min === 0 ? 0 : value });
+      if (next !== value) onCommit(next);
+    }
+    setDraft(null);
+  };
   return (
     <Input
       type="text"
       aria-label={label}
-      value={value === 0 && !disabled ? '' : value.toString()}
-      onChange={(e) => {
-        const v = e.target.value;
-        if (isDraftNumber(v)) onChange(v === '' ? 0 : parseInt(v, 10));
-      }}
-      // Through the same rule as the Tables fields, so the two cannot drift —
-      // this input had it right and they had it wrong. Unbounded above, since a
-      // blind can be any size; `fallback: min` keeps the 0-means-none sentinel
-      // this editor has always used.
-      onBlur={(e) => {
-        onBlur?.(commitNumber(e.target.value, { min, max: Number.MAX_SAFE_INTEGER, fallback: min }));
-      }}
+      value={draft ?? shown}
+      onChange={(e) => { if (isDraftNumber(e.target.value)) setDraft(e.target.value); }}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
       disabled={disabled}
       inputMode="numeric"
       pattern="[0-9]*"
@@ -324,8 +332,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                         <LevelInput
                           label="Break length in minutes"
                           value={level.duration / 60}
-                          onChange={(v) => updateBlindLevel(index, { duration: v * 60 })}
-                          onBlur={(v) => updateBlindLevel(index, { duration: Math.max(1, v) * 60 })}
+                          onCommit={(v) => updateBlindLevel(index, { duration: v * 60 })}
                           min={1}
                         />
                       </div>
@@ -395,8 +402,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                       <LevelInput
                         label={`Level ${blindLevelNum} small blind`}
                         value={level.small}
-                        onChange={(v) => updateBlindLevel(index, { small: v })}
-                        onBlur={(v) => updateBlindLevel(index, { small: Math.max(1, v) })}
+                        onCommit={(v) => updateBlindLevel(index, { small: v })}
                         min={1}
                       />
                     </div>
@@ -406,8 +412,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                       <LevelInput
                         label={`Level ${blindLevelNum} big blind`}
                         value={level.big}
-                        onChange={(v) => updateBlindLevel(index, { big: v })}
-                        onBlur={(v) => updateBlindLevel(index, { big: Math.max(2, v) })}
+                        onCommit={(v) => updateBlindLevel(index, { big: v })}
                         min={2}
                       />
                     </div>
@@ -418,8 +423,7 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                         <LevelInput
                         label={`Level ${blindLevelNum} ante`}
                           value={level.ante || 0}
-                          onChange={(v) => updateBlindLevel(index, { ante: v })}
-                          onBlur={(v) => updateBlindLevel(index, { ante: Math.max(0, v) })}
+                          onCommit={(v) => updateBlindLevel(index, { ante: v })}
                           min={0}
                         />
                       </div>
@@ -430,18 +434,11 @@ export default function BlindLevelsSection({ tournament }: BlindLevelsSectionPro
                       <LevelInput
                         label={`Level ${blindLevelNum} minutes`}
                         value={level.duration / 60}
-                        onChange={(v) => {
+                        onCommit={(v) => {
                           const duration = v * 60;
                           if (state.settings.applyDurationToAll) {
-                            state.levels.forEach((_, i) => updateBlindLevel(i, { duration }));
-                          } else {
-                            updateBlindLevel(index, { duration });
-                          }
-                        }}
-                        onBlur={(v) => {
-                          const duration = Math.max(1, v) * 60;
-                          if (state.settings.applyDurationToAll) {
-                            state.levels.forEach((_, i) => updateBlindLevel(i, { duration }));
+                            // Levels, not breaks: a break's length is its own.
+                            state.levels.forEach((l, i) => { if (!l.isBreak) updateBlindLevel(i, { duration }); });
                           } else {
                             updateBlindLevel(index, { duration });
                           }

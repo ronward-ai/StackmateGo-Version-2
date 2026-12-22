@@ -8,7 +8,9 @@ import { reportWriteFailure } from '@/lib/syncReporter';
 import { db, collections } from '@/lib/firebase';
 import { query, where, addDoc, deleteDoc, doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { sanitizeForFirestore } from '@/lib/utils';
+import { stableStringify } from '@/lib/stableJson';
 import { useSharedSnapshot } from '@/lib/sharedSnapshot';
+import { isRealLeagueId } from '@/lib/seasonProgress';
 
 /** Stable empty reference — required by useSharedSnapshot. */
 const EMPTY_SETTINGS_DOCS: any[] = [];
@@ -85,8 +87,25 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
   const settingsRef = useRef<LeagueSettings>(settings);
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
+  /**
+   * Saving follows an EDIT, never the settings changing (December audit, D1/D2).
+   *
+   * The dialog — mounted, closed, on every league console — saved `settings` 400ms
+   * after they changed, whatever had changed them. On a device with no cache that
+   * was the DEFAULTS, saved over the league's real scheme before it had loaded;
+   * and since every save comes back as a new object, it then saved for ever, twice
+   * a second. `editPending` is set by the director's own actions and nothing else.
+   */
+  const editPendingRef = useRef(false);
+  const [editTick, setEditTick] = useState(0);
+  const markEdited = useCallback(() => {
+    editPendingRef.current = true;
+    setEditTick(n => n + 1);
+  }, []);
+
   // When the league context changes, reload settings from the scoped storage key
   useEffect(() => {
+    editPendingRef.current = false;
     setSettings(loadFromStorage(storageKey, storageUid));
   }, [storageKey, storageUid]);
 
@@ -149,16 +168,19 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
 
   // Update entire settings
   const updateSettings = useCallback((newSettings: LeagueSettings) => {
+    markEdited();
     setSettings(newSettings);
   }, []);
 
   // Update specific parts of settings
   const updatePointsSystem = useCallback((pointsSystem: PointsSystem) => {
+    markEdited();
     setSettings(prev => ({ ...prev, pointsSystem }));
   }, []);
 
 
   const updateStatsToDisplay = useCallback((statsToDisplay: Partial<LeagueSettings['statsToDisplay']>) => {
+    markEdited();
     setSettings(prev => ({
       ...prev,
       statsToDisplay: {
@@ -169,17 +191,20 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
   }, []);
 
   const updateDisplaySettings = useCallback((displaySettings: LeagueSettings['displaySettings']) => {
+    markEdited();
     setSettings(prev => ({ ...prev, displaySettings }));
   }, []);
 
 
   // Reset to defaults
   const resetToDefaults = useCallback(() => {
+    markEdited();
     setSettings(DEFAULT_LEAGUE_SETTINGS);
   }, []);
 
   // Update custom formula
   const updateCustomFormula = useCallback((formula: string) => {
+    markEdited();
     setSettings(prev => ({
       ...prev,
       pointsSystem: {
@@ -194,6 +219,7 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
 
   // Set a predefined points system
   const setPointsSystemType = useCallback((type: keyof typeof POINTS_SYSTEMS) => {
+    markEdited();
     const systemTemplate = POINTS_SYSTEMS[type] as any;
     setSettings(prev => {
       const newPointsSystem = { ...systemTemplate };
@@ -237,20 +263,31 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
   // Keyed only by userId, so every instance for the same owner shares one
   // listener even when their leagueIds differ — the league scoping below is
   // applied locally.
-  const { data: settingsDocs } = useSharedSnapshot<any[]>(
+  const { data: settingsDocs, isLoading: settingsLoading, error: settingsError } = useSharedSnapshot<any[]>(
     (!isParticipantRead && targetOwnerId) ? `leagueSettings:${targetOwnerId}` : null,
     (emit, fail) => onSnapshot(
       query(collections.leagueSettings, where('userId', '==', targetOwnerId)),
-      snap => emit(snap.docs.map(d => ({ id: d.id, ...d.data() })) as any[]),
+      { includeMetadataChanges: true },
+      snap => {
+        // Offline, the SDK answers "nothing" from an empty cache. That is not
+        // knowing, not an answer — and treating it as one would let a save go
+        // out over settings nobody has read.
+        if (snap.docs.length === 0 && snap.metadata?.fromCache) return;
+        emit(snap.docs.map(d => ({ id: d.id, ...d.data() })) as any[]);
+      },
       error => { console.error('Failed to load saved settings:', error); fail(error); },
     ),
     EMPTY_SETTINGS_DOCS,
   );
 
+  /** The account's saved settings have actually been read. */
+  const settingsKnown = !settingsLoading && !settingsError;
+  const adoptedForRef = useRef<string | null>(null);
+
   // Scope to this league when leagueId is provided. Legacy docs with no leagueId
   // are only used as a fallback when no league-scoped docs exist.
   useEffect(() => {
-    if (isParticipantRead || !targetOwnerId) return;
+    if (isParticipantRead || !targetOwnerId || !settingsKnown) return;
     try {
       let scoped = settingsDocs;
       if (leagueId) {
@@ -260,13 +297,20 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
       setSavedSettings(scoped);
 
       const defaultSettings = scoped.find((s: any) => s.isDefault);
-      if (defaultSettings) {
-        setSettings(defaultSettings.settings);
+      // An edit the director has just made and not yet had saved beats the echo
+      // of an earlier save. But on the FIRST read the league's own copy wins:
+      // that edit was made to a screen that had not loaded.
+      const firstRead = adoptedForRef.current !== storageKey;
+      if (defaultSettings?.settings?.pointsSystem?.formula && (firstRead || !editPendingRef.current)) {
+        editPendingRef.current = false;
+        const incoming = withSettingsDefaults(defaultSettings.settings);
+        setSettings(prev => (stableStringify(prev) === stableStringify(incoming) ? prev : incoming));
       }
+      adoptedForRef.current = storageKey;
     } catch (error) {
       console.error('Error processing settings snapshot:', error);
     }
-  }, [settingsDocs, leagueId, targetOwnerId, isParticipantRead]);
+  }, [settingsDocs, settingsKnown, storageKey, leagueId, targetOwnerId, isParticipantRead]);
 
   // A participant — or the console's own read-only displays — reads exactly
   // the one document they need, by its deterministic id. Public get, no
@@ -382,6 +426,39 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
     }
   }, [settings, user?.id, leagueId, savedSettings]);
 
+
+  // The one auto-save: an edit, 400ms after the last keystroke, once the saved
+  // copy has been read. Keyed on the edit rather than on `settings`.
+  const saveRef = useRef(saveSettingsToDatabase);
+  useEffect(() => { saveRef.current = saveSettingsToDatabase; });
+  useEffect(() => {
+    if (isParticipantRead || !settingsKnown || !isRealLeagueId(leagueId)) return;
+    if (!editPendingRef.current) return;
+    const timer = setTimeout(() => {
+      if (!editPendingRef.current) return;
+      editPendingRef.current = false;
+      saveRef.current('League Settings', true, settingsRef.current);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [editTick, settingsKnown, leagueId, isParticipantRead]);
+
+  // A league with no current-settings document of its own gets one, once: a
+  // league that has never saved, or whose settings sit under an older id, which
+  // players' phones cannot read. Nothing is overwritten, because the read has
+  // said there is nothing there.
+  const seededForRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (isParticipantRead || !settingsKnown || !targetOwnerId || !isRealLeagueId(leagueId)) return;
+    if (seededForRef.current === String(leagueId)) return;
+    seededForRef.current = String(leagueId);
+    const id = defaultSettingsDocId(targetOwnerId, String(leagueId));
+    if (settingsDocs.some(d => String(d.id) === id)) return;
+    const timer = setTimeout(() => {
+      if (!editPendingRef.current) saveRef.current('League Settings', true, settingsRef.current);
+    }, 400);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settingsKnown, targetOwnerId, leagueId, isParticipantRead]);
 
   // Delete settings from database
   const deleteSettingsFromDatabase = useCallback(async (settingId: string | number) => {

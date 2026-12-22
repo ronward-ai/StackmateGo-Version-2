@@ -39,7 +39,8 @@ import { appendEvent, eventsBetween, mergeLog, type NewLogEvent } from '@/lib/ni
 import { applyEdit, type EditRow } from '@/lib/resultsEdit';
 import { speak } from '@/lib/speak';
 import { clearLocalProgress, loadLocalProgress, saveLocalProgress, restorableAtHome, peekLocalProgress, wouldClobberMirror } from '@/lib/localProgress';
-import { secondsLeftFrom, advanceClock, formatClock } from '@/lib/tournamentClock';
+import { clockIsNews, isNews, mergeSettings } from '@/lib/snapshotFields';
+import { secondsLeftFrom, advanceClock, formatClock, retimeLevel } from '@/lib/tournamentClock';
 import type { RemoteLoad } from '@/lib/liveTournament';
 import { canRebuy, canReEnter, addOnsOpen } from '@/lib/entryLimits';
 import { gameIsOver } from '@/lib/gameOver';
@@ -657,6 +658,7 @@ export function useTournament(tournamentId?: string) {
       markRosterWritten(listenedId, null);
       const docRef = doc(db, 'activeTournaments', listenedId);
       
+      let previousDoc: Record<string, any> | null = null;
       const unsubscribe = onSnapshot(docRef, (docSnap) => {
         if (docSnap.exists()) {
           const data = docSnap.data();
@@ -694,7 +696,15 @@ export function useTournament(tournamentId?: string) {
           // see takesDocumentRoster).
           const adopt = takesDocumentRoster(lastControlRef.current, nextControl);
           lastControlRef.current = nextControl;
-          
+
+          // What this snapshot can teach a console that is driving — see
+          // lib/snapshotFields.ts. Read once per snapshot, outside the updater.
+          const news = {
+            previous: adopt ? null : previousDoc,
+            mine: data.writtenBy === getConsoleId(),
+          };
+          previousDoc = data;
+
           setState(currentState => {
             try {
               // The roster meets the snapshot through lib/snapshotMerge.ts,
@@ -739,15 +749,14 @@ export function useTournament(tournamentId?: string) {
                 ...data,
                 // Use protected players array
                 players: finalPlayers,
-                levels: Array.isArray(data.blindLevels) ? data.blindLevels : currentState.levels,
-                settings: {
-                  ...currentState.settings,
-                  ...data.settings,
-                  tables: {
-                    ...currentState.settings.tables,
-                    ...data.settings?.tables
-                  }
-                }
+                levels: Array.isArray(data.blindLevels) && isNews(data, ['blindLevels'], news)
+                  ? data.blindLevels
+                  : currentState.levels,
+                settings: mergeSettings(currentState.settings, data, news),
+                prizeStructure: data.prizeStructure && isNews(data, ['prizeStructure'], news)
+                  ? data.prizeStructure
+                  : currentState.prizeStructure,
+                notes: isNews(data, ['notes'], news) ? (data.notes ?? currentState.notes) : currentState.notes,
               };
 
               // `...data` above spreads the document over local state, so the
@@ -772,26 +781,34 @@ export function useTournament(tournamentId?: string) {
                 updatedState.preConsolidation = currentState.preConsolidation;
               }
 
-              // Update timer state if provided with validation
-              if (typeof data.currentLevel === 'number' && data.currentLevel >= 0) {
-                updatedState.currentLevel = data.currentLevel;
-              }
-              // The document's countdown is a snapshot taken when it was
-              // written; its targetEndTime is absolute and cannot go stale.
-              // Taking `secondsLeft` at face value froze the running clock and
-              // let the next tick jump it back down — invisible only while the
-              // app was writing twice a second to keep the stored value fresh.
-              // The three fields describe one clock, so they are read together.
-              updatedState.secondsLeft = secondsLeftFrom(
-                {
-                  isRunning: typeof data.isRunning === 'boolean' ? data.isRunning : currentState.isRunning,
-                  targetEndTime: data.targetEndTime,
-                  secondsLeft: typeof data.secondsLeft === 'number' ? data.secondsLeft : currentState.secondsLeft,
-                },
-                Date.now(),
-              );
-              if (typeof data.isRunning === 'boolean') {
-                updatedState.isRunning = data.isRunning;
+              // The clock, or nothing of it: these fields describe ONE clock.
+              if (clockIsNews(data, news)) {
+                // Update timer state if provided with validation
+                if (typeof data.currentLevel === 'number' && data.currentLevel >= 0) {
+                  updatedState.currentLevel = data.currentLevel;
+                }
+                // The document's countdown is a snapshot taken when it was
+                // written; its targetEndTime is absolute and cannot go stale.
+                // Taking `secondsLeft` at face value froze the running clock and
+                // let the next tick jump it back down — invisible only while the
+                // app was writing twice a second to keep the stored value fresh.
+                // The three fields describe one clock, so they are read together.
+                updatedState.secondsLeft = secondsLeftFrom(
+                  {
+                    isRunning: typeof data.isRunning === 'boolean' ? data.isRunning : currentState.isRunning,
+                    targetEndTime: data.targetEndTime,
+                    secondsLeft: typeof data.secondsLeft === 'number' ? data.secondsLeft : currentState.secondsLeft,
+                  },
+                  Date.now(),
+                );
+                if (typeof data.isRunning === 'boolean') {
+                  updatedState.isRunning = data.isRunning;
+                }
+              } else {
+                updatedState.currentLevel = currentState.currentLevel;
+                updatedState.secondsLeft = currentState.secondsLeft;
+                updatedState.isRunning = currentState.isRunning;
+                updatedState.targetEndTime = currentState.targetEndTime;
               }
 
               // Keep ownerId current, and only when actually present: a
@@ -1916,9 +1933,23 @@ export function useTournament(tournamentId?: string) {
   const setBlindLevels = useCallback((newLevels: BlindLevel[]) => {
     setState(prev => {
       saveBlindLevels(newLevels, storageUidRef.current);
+      if (newLevels.length === 0) return { ...prev, levels: newLevels };
+      // The clock follows the new structure (December audit, D28). It kept the
+      // old one's: a 20-minute level loaded before the start ran for 15, and a
+      // structure shorter than the level being played read "Tournament Complete"
+      // with the clock still running.
+      const currentLevel = Math.min(prev.currentLevel, newLevels.length - 1);
+      const old = prev.levels[prev.currentLevel];
+      const left = secondsLeftFrom(prev, Date.now());
+      const secondsLeft = currentLevel === prev.currentLevel && old
+        ? retimeLevel(old.duration, left, newLevels[currentLevel].duration)
+        : newLevels[currentLevel].duration;
       return {
         ...prev,
-        levels: newLevels
+        levels: newLevels,
+        currentLevel,
+        secondsLeft,
+        targetEndTime: prev.isRunning ? Date.now() + secondsLeft * 1000 : prev.targetEndTime,
       };
     });
   }, []);
@@ -1930,11 +1961,16 @@ export function useTournament(tournamentId?: string) {
         i === index ? { ...level, ...updates } : level
       );
       saveBlindLevels(newLevels, storageUidRef.current);
-      const isCurrentLevelDuration =
-        index === prev.currentLevel && typeof updates.duration === 'number';
-      const secondsLeft = isCurrentLevelDuration ? updates.duration! : prev.secondsLeft;
-      const targetEndTime = isCurrentLevelDuration && prev.isRunning
-        ? Date.now() + updates.duration! * 1000
+      // Only a length that really changed touches the clock, and the time
+      // already played stays played (December audit, D27).
+      const oldDuration = prev.levels[index]?.duration ?? 0;
+      const retimed = index === prev.currentLevel
+        && typeof updates.duration === 'number' && updates.duration !== oldDuration;
+      const secondsLeft = retimed
+        ? retimeLevel(oldDuration, secondsLeftFrom(prev, Date.now()), updates.duration!)
+        : prev.secondsLeft;
+      const targetEndTime = retimed && prev.isRunning
+        ? Date.now() + secondsLeft * 1000
         : prev.targetEndTime;
       return {
         ...prev,
@@ -2049,10 +2085,10 @@ export function useTournament(tournamentId?: string) {
         ...prizeStructure
       };
 
-      // Validate prize structure before saving
-      if (newPrizeStructure.buyIn && newPrizeStructure.buyIn > 0) {
-        savePrizeStructure(newPrizeStructure, storageUidRef.current);
-      }
+      // Saved whatever the buy-in is. This only saved a buy-in above zero, so a
+      // free game — and every other change applied with it — went back to £10 on
+      // the next reload (December audit, D4).
+      savePrizeStructure(newPrizeStructure, storageUidRef.current);
 
       const newState = {
         ...prev,
@@ -2289,9 +2325,11 @@ export function useTournament(tournamentId?: string) {
 
       // If we removed a level at or before the current level, adjust current level
       if (index <= prev.currentLevel) {
-        // If we removed the current level, move to the previous level
+        // Removing the level being played moves ON: the next level now sits at
+        // the same index. Stepping back replayed the level before it, at full
+        // length (December audit, D29). Only the last level has nothing after it.
         if (index === prev.currentLevel) {
-          newCurrentLevel = Math.max(0, prev.currentLevel - 1);
+          newCurrentLevel = Math.min(prev.currentLevel, newLevels.length - 1);
         }
         // If we removed a level before the current level, just decrement
         else if (index < prev.currentLevel) {

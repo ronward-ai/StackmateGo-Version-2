@@ -1,3 +1,4 @@
+import { stableStringify } from '@/lib/stableJson';
 import ChipSetEditor from '@/components/ChipSetEditor';
 import React, { useState, useEffect } from 'react';
 import { DEFAULT_CURRENCY } from '@/lib/currency';
@@ -163,11 +164,11 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
   const [justApplied, setJustApplied] = useState(false);
 
   // Sync from tournament state.
-  // Use JSON.stringify so the effect only re-runs when the actual content changes —
+  // Compared by CONTENT (stableStringify — a Firestore echo reorders keys) so the effect only re-runs when the actual content changes —
   // the Firestore onSnapshot in useTournament creates a new prizeStructure object
   // reference on every tick even when nothing changed, which would otherwise reset
   // every form field while the user is still editing.
-  const prizeStructureKey = JSON.stringify(state.prizeStructure);
+  const prizeStructureKey = stableStringify(state.prizeStructure ?? null);
   useEffect(() => {
     const p = state.prizeStructure;
     if (!p) return;
@@ -200,7 +201,7 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
     setAddonAmount(p.addonAmount ?? (D.addonAmount || 10));
     setAddonChips(p.addonChips || (D.addonChips ?? 10000));
     setAddonAvailableLevel(p.addonAvailableLevel ?? (D.addonAvailableLevel ?? 6));
-    if (p.manualPayouts?.length) setManualPayouts(p.manualPayouts);
+    if (p.manualPayouts?.length) setManualPayouts(p.manualPayouts.map(x => ({ ...x })));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prizeStructureKey]);
 
@@ -653,9 +654,11 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
                       value={payout.percentage === 0 ? '' : payout.percentage}
                       onChange={(e) => {
                         const raw = e.target.value.replace(/[^0-9]/g, '');
-                        const newPayouts = [...manualPayouts];
-                        newPayouts[i].percentage = raw === '' ? 0 : (parseInt(raw, 10) || 0);
-                        setManualPayouts(newPayouts);
+                        // A new row, never the one in place: these objects came
+                        // from tournament state, and writing to them changed the
+                        // live payouts before Apply (December audit, D5).
+                        const percentage = raw === '' ? 0 : (parseInt(raw, 10) || 0);
+                        setManualPayouts(manualPayouts.map((row, j) => (j === i ? { ...row, percentage } : row)));
                       }}
                       onFocus={(e) => e.target.select()}
                       aria-label={`${label} place, percentage of the pool`}

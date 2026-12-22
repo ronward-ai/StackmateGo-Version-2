@@ -38,6 +38,8 @@ import { currencyOf } from '@/lib/currency';
 import PlayerSection from '@/components/PlayerSection';
 import TablesSection from '@/components/TablesSection';
 import FinalTablePrompt from '@/components/FinalTablePrompt';
+import TableBalancePrompt from '@/components/TableBalancePrompt';
+import { createWriteGuard } from '@/lib/writeGuard';
 import RebuyOffer from '@/components/RebuyOffer';
 import { logFingerprint } from '@/lib/nightLog';
 import { reportToOverlay } from '@/lib/debugOverlay';
@@ -424,6 +426,10 @@ function PokerTimerInner({
   // in flight. A run that arrives while one is going waits and tries again.
   const syncRunningRef = useRef(false);
   const [activeTab, setActiveTab] = useState('players');
+  /** Move Players, on the Seating tab. Here so the uneven-tables prompt can turn
+   *  it on; off again on leaving the tab, or the prompt would stand down for good. */
+  const [moveMode, setMoveMode] = useState(false);
+  useEffect(() => { if (activeTab !== 'tables') setMoveMode(false); }, [activeTab]);
   /** Lifted only so the seating screen can hold its own prompts back. */
   const [finalTablePromptOpen, setFinalTablePromptOpen] = useState(false);
   /**
@@ -583,11 +589,11 @@ function PokerTimerInner({
   // they re-ran every render, and this page re-renders every second because that
   // is how the clock advances. A live game was writing to Firestore twice a
   // second. The deps are ids now; these refs are the belt to that pair of braces.
-  const lastSyncedPlayersRef = useRef<string>('');
-  const lastSyncedTimerRef = useRef<string>('');
-  const lastSyncedSettingsRef = useRef<string>('');
-  const lastSyncedAnsweredRef = useRef<string>('');
-  const lastSyncedNightLogRef = useRef<string>('');
+  const playersGuard = useState(createWriteGuard)[0];
+  const timerGuard = useState(createWriteGuard)[0];
+  const settingsGuard = useState(createWriteGuard)[0];
+  const answeredGuard = useState(createWriteGuard)[0];
+  const nightLogGuard = useState(createWriteGuard)[0];
 
   // Save the game to the director's account as soon as there IS one.
   //
@@ -888,11 +894,11 @@ function PokerTimerInner({
     creatingRef.current = false;
     // These hold the PREVIOUS game's payloads. Left alone, the new game's first
     // write could be skipped as "unchanged" if it happened to match.
-    lastSyncedPlayersRef.current = '';
-    lastSyncedTimerRef.current = '';
-    lastSyncedSettingsRef.current = '';
-    lastSyncedAnsweredRef.current = '';
-    lastSyncedNightLogRef.current = '';
+    playersGuard.reset();
+    timerGuard.reset();
+    settingsGuard.reset();
+    answeredGuard.reset();
+    nightLogGuard.reset();
     // Null, not '': "nothing has been written for this game" is not the same as
     // "an empty roster was written", and only the first may let a snapshot seed.
     if (dbTournamentId) markRosterWritten(String(dbTournamentId), null);
@@ -996,15 +1002,16 @@ function PokerTimerInner({
         players: tournament.state.players,
         isFinalTable: tournament.state.isFinalTable,
       });
-      if (serialised === lastSyncedPlayersRef.current) return;
+      if (!playersGuard.shouldSend(serialised)) return;
       // Never an empty roster from a console that has not yet written a real
       // one for this game — that is "not read yet", and writing it emptied a
       // finished league night (lib/pendingRoster.ts's mayWriteRoster).
-      if (!mayWriteRoster(tournament.state.players, lastSyncedPlayersRef.current)) return;
+      if (!mayWriteRoster(tournament.state.players, playersGuard.written)) return;
       // In flight until it settles — a snapshot meanwhile must not apply an
       // older roster over this one (lib/pendingRoster.ts).
       const gameId = String(activeTournamentId);
       const generation = markRosterIssued(gameId);
+      const ticket = playersGuard.begin(serialised);
       let landed = false;
       try {
         const result = await writeLiveGame(activeTournamentId, {
@@ -1033,7 +1040,7 @@ function PokerTimerInner({
         // left the roster looking saved and the next identical render skipped
         // the retry. A skipped write is the same hazard wearing a new hat.
         if (result === 'written') {
-          lastSyncedPlayersRef.current = serialised;
+          ticket.landed();
           // The same fact, where the snapshot handler can reach it. It gates the
           // merge so an in-flight write's echo cannot revert the change that
           // produced it — see lib/pendingRoster.ts.
@@ -1044,7 +1051,7 @@ function PokerTimerInner({
       } catch (e) {
         reportSyncFailure('Players', e);
       } finally {
-        if (!landed) markRosterSettled(gameId, generation);
+        if (!landed) { ticket.dropped(); markRosterSettled(gameId, generation); }
       }
     };
     sync();
@@ -1065,14 +1072,16 @@ function PokerTimerInner({
     if (!tournament.hasLoadedRemoteState) return;
     const sync = async () => {
       const serialised = stableStringify(rebuyOffer.answered);
-      if (serialised === lastSyncedAnsweredRef.current) return;
+      if (!answeredGuard.shouldSend(serialised)) return;
       // Nothing to say yet. Writing an empty array on every fresh game would be a
       // write per mount for no information.
       if (rebuyOffer.answered.length === 0) return;
+      const ticket = answeredGuard.begin(serialised);
       try {
         const result = await writeLiveGame(activeTournamentId, { rebuysAnswered: rebuyOffer.answered });
-        if (result === 'written') lastSyncedAnsweredRef.current = serialised;
+        if (result === 'written') ticket.landed(); else ticket.dropped();
       } catch (e) {
+        ticket.dropped();
         reportSyncFailure('Rebuy answers', e);
       }
     };
@@ -1090,12 +1099,14 @@ function PokerTimerInner({
     const log = tournament.state.nightLog ?? [];
     if (log.length === 0) return;
     const fingerprint = logFingerprint(log);
-    if (fingerprint === lastSyncedNightLogRef.current) return;
+    if (!nightLogGuard.shouldSend(fingerprint)) return;
     const sync = async () => {
+      const ticket = nightLogGuard.begin(fingerprint);
       try {
         const result = await writeLiveGame(activeTournamentId, { nightLog: log });
-        if (result === 'written') lastSyncedNightLogRef.current = fingerprint;
+        if (result === 'written') ticket.landed(); else ticket.dropped();
       } catch (e) {
+        ticket.dropped();
         reportSyncFailure('Summary', e);
       }
     };
@@ -1129,16 +1140,18 @@ function PokerTimerInner({
       notes: tournament.state.notes || '',
     };
     const serialised = stableStringify(payload);
-    if (serialised === lastSyncedTimerRef.current) return;
+    if (!timerGuard.shouldSend(serialised)) return;
 
     const sync = async () => {
+      const ticket = timerGuard.begin(serialised);
       try {
         const result = await writeLiveGame(activeTournamentId, payload);
         if (result === 'written') {
-          lastSyncedTimerRef.current = serialised;
+          ticket.landed();
           reportSyncSuccess();
-        }
+        } else ticket.dropped();
       } catch (e) {
+        ticket.dropped();
         reportSyncFailure('The clock', e);
       }
     };
@@ -1171,16 +1184,18 @@ function PokerTimerInner({
       isSeasonTournament: isLeagueGame(tournament.state),
     };
     const serialised = stableStringify(payload);
-    if (serialised === lastSyncedSettingsRef.current) return;
+    if (!settingsGuard.shouldSend(serialised)) return;
 
     const sync = async () => {
+      const ticket = settingsGuard.begin(serialised);
       try {
         const result = await writeLiveGame(activeTournamentId, payload);
         if (result === 'written') {
-          lastSyncedSettingsRef.current = serialised;
+          ticket.landed();
           reportSyncSuccess();
-        }
+        } else ticket.dropped();
       } catch (e) {
+        ticket.dropped();
         reportSyncFailure('Settings', e);
       }
     };
@@ -1684,6 +1699,13 @@ function PokerTimerInner({
           standDown={rebuyOfferOpen}
           readOnly={readOnlyConsole}
         />
+        <TableBalancePrompt
+          tournament={tournament}
+          standDown={rebuyOfferOpen || finalTablePromptOpen}
+          readOnly={readOnlyConsole}
+          moveMode={moveMode}
+          onManual={() => { setActiveTab('tables'); setMoveMode(true); }}
+        />
 
 
 
@@ -2135,7 +2157,8 @@ function PokerTimerInner({
               >
                 <TablesSection
                   tournament={tournament}
-                  finalTablePromptOpen={finalTablePromptOpen || rebuyOfferOpen}
+                  moveMode={moveMode}
+                  onMoveModeChange={setMoveMode}
                   failsafeFor={rebuyOffer.failsafeFor}
                 />
               </DirectorOnly>

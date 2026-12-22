@@ -11,7 +11,7 @@ import {
   DialogHeader, DialogTitle
 } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Pencil, X, ArrowUpDown, LayoutGrid, Shuffle, RotateCcw, TableProperties, Check, Scale, MousePointerClick, UserMinus } from "lucide-react";
+import { Pencil, X, ArrowUpDown, LayoutGrid, Shuffle, RotateCcw, TableProperties, Check, UserMinus } from "lucide-react";
 import { Player } from "@/types";
 import SeatPlayersDialog from "./SeatPlayersDialog";
 import BreakTableDialog from "./BreakTableDialog";
@@ -23,20 +23,18 @@ import { gameIsOver } from '@/lib/gameOver';
 import BustOutDialog from '@/components/BustOutDialog';
 import { seatablePlayers, allSeated, planSeating, assignSeats, occupiedChairs, tableNamesFor, strandedBy, reseatStranded, tablesOf, randomFreeSeat } from '@/lib/seating';
 import { commitNumber, isDraftNumber } from '@/lib/numberField';
-import { imbalance, imbalanceKey, shouldAskToBalance } from '@/lib/tableBalance';
 import { cn } from "@/lib/utils";
 import { stableStringify } from '@/lib/stableJson';
 
 interface TablesSectionProps {
   tournament: ReturnType<typeof import('@/hooks/useTournament').useTournament>;
   /**
-   * Whether the final-table prompt is up. It is mounted at page level now (it
-   * had to be — this component is a TAB, and an unmounted tab cannot ask the
-   * director anything), so the balance prompt below is told rather than able
-   * to see for itself. Two dialogs at once would be two questions about the
-   * same bust-out.
+   * Move Players mode, lifted to the page so the uneven-tables prompt — which is
+   * mounted there, not in this tab — can switch it on. Optional: without them the
+   * tab keeps its own.
    */
-  finalTablePromptOpen?: boolean;
+  moveMode?: boolean;
+  onMoveModeChange?: (on: boolean) => void;
   /**
    * Who holds the failsafe Rebuy, from `useRebuyOffer` on the page. Told rather
    * than derived, for the same reason as the flag above: this is a TAB, and the
@@ -62,12 +60,12 @@ const FELT_COLORS = [
 const feltHex = (key: string) => FELT_COLORS.find(f => f.key === key)?.hex || '#22c55e';
 const feltClass = (key: string) => `table-felt-base ${FELT_COLORS.find(f => f.key === key)?.tableClass || 'table-felt-green'}`;
 
-export default function TablesSection({ tournament, finalTablePromptOpen = false, failsafeFor = null }: TablesSectionProps) {
+export default function TablesSection({ tournament, moveMode: moveModeProp, onMoveModeChange, failsafeFor = null }: TablesSectionProps) {
   const {
     state, updateSettings, updatePlayers,
     eliminatePlayer, undoBustOut,
     processRebuy, processReEntry,
-    shouldPromptForFinalTable, breakTable, tableBreakDue
+    breakTable
   } = tournament;
 
   const tables = tablesOf(state.settings);
@@ -91,9 +89,6 @@ export default function TablesSection({ tournament, finalTablePromptOpen = false
   const [editingTableIndex, setEditingTableIndex] = useState<number | null>(null);
   const [editTableName, setEditTableName]         = useState('');
   const [seatDialogOpen, setSeatDialogOpen]       = useState(false);
-  /** Which imbalance was waved away, so "Ignore for now" stays ignored. */
-  const [balanceDismissedKey, setBalanceDismissedKey] = useState<string | null>(null);
-
   const [bustOutDialogOpen, setBustOutDialogOpen] = useState(false);
   const [playerToBustOut, setPlayerToBustOut]     = useState<Player | null>(null);
 
@@ -121,13 +116,10 @@ export default function TablesSection({ tournament, finalTablePromptOpen = false
   const busted = bustedPlayers(state.players)
     .sort((a, b) => (a.position || 0) - (b.position || 0));
 
-  const [moveMode, setMoveMode]                         = useState(false);
+  const [ownMoveMode, setOwnMoveMode] = useState(false);
+  const moveMode = moveModeProp ?? ownMoveMode;
+  const setMoveMode = onMoveModeChange ?? setOwnMoveMode;
   const [selectedPlayerToMove, setSelectedPlayerToMove] = useState<Player | null>(null);
-
-  const [tableBalanceDialogOpen, setTableBalanceDialogOpen] = useState(false);
-  const [balanceOptions, setBalanceOptions] = useState<{
-    overloadedTable: number; underloadedTable: number; playersToMove: Player[];
-  } | null>(null);
 
   const [breakTableDialogOpen, setBreakTableDialogOpen] = useState(false);
   const [tableToBreak, setTableToBreak]                 = useState<number | null>(null);
@@ -156,57 +148,6 @@ export default function TablesSection({ tournament, finalTablePromptOpen = false
   // keying on the object reset the Tables and Seats boxes mid-typing.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storedTablesKey]);
-
-  // Table balance check — see lib/tableBalance.ts for why this is shaped the
-  // way it is.
-  //
-  // `tableBalanceDialogOpen` is deliberately NOT a dependency. It used to be
-  // both the early-return guard above and a dep, so dismissing the dialog
-  // changed a dep, re-ran the effect, passed the guard, found the imbalance
-  // still there — ignoring one does not fix it — and reopened instantly.
-  // "Ignore for now" could never work.
-  const currentImbalance = imbalance(state.players);
-
-  /**
-   * An imbalance that was already there when this screen appeared is not one this
-   * director caused, and must not ambush them.
-   *
-   * Unlike the final-table prompt this component is NOT mounted on a read-only
-   * console — `TablesSectionReadOnly` stands in — so there is nothing to watch
-   * with, and the latch has to be seeded on the first render instead. Taking
-   * control is then silent, and a DIFFERENT imbalance re-arms it exactly as the
-   * latch already works: `imbalanceKey` records which tables and what gap.
-   *
-   * It also makes a tab switch silent, which is a fair reading of the same rule —
-   * wandering to Buy-ins and back is not a new bust-out.
-   */
-  const seededBalanceRef = useRef(false);
-  if (!seededBalanceRef.current && currentImbalance) {
-    seededBalanceRef.current = true;
-    if (balanceDismissedKey === null) setBalanceDismissedKey(imbalanceKey(currentImbalance));
-  }
-
-  useEffect(() => {
-    if (!currentImbalance || !shouldAskToBalance({
-      current: currentImbalance,
-      dismissedKey: balanceDismissedKey,
-      otherPromptOpen: finalTablePromptOpen,
-      moveMode,
-      finalTableDue: shouldPromptForFinalTable(),
-      breakDue: tableBreakDue() !== null,
-    })) return;
-
-    const playersToMove = state.players.filter(
-      p => p.seated && p.isActive !== false
-        && p.tableAssignment?.tableIndex === currentImbalance.overloadedTable,
-    );
-    setBalanceOptions({
-      overloadedTable: currentImbalance.overloadedTable,
-      underloadedTable: currentImbalance.underloadedTable,
-      playersToMove,
-    });
-    setTableBalanceDialogOpen(true);
-  }, [currentImbalance, balanceDismissedKey, finalTablePromptOpen, moveMode, shouldPromptForFinalTable, tableBreakDue, state.players]);
 
   /** Grow or trim the per-table arrays to `n`, and RETURN the names.
    *
@@ -341,18 +282,6 @@ export default function TablesSection({ tournament, finalTablePromptOpen = false
     eliminatePlayer(playerToBustOut.id, hitmanId, seatInfo);
     setBustOutDialogOpen(false);
     setPlayerToBustOut(null);
-  };
-
-  const balanceRandomly = () => {
-    if (!balanceOptions) return;
-    const player = balanceOptions.playersToMove[Math.floor(Math.random() * balanceOptions.playersToMove.length)];
-    // The draw lib/seating.ts makes for every single-player seating.
-    const seat = randomFreeSeat(state.players, [balanceOptions.underloadedTable], seatsPerTable);
-    if (seat) {
-      updatePlayers(state.players.map(p => p.id === player.id ? { ...p, tableAssignment: seat } : p));
-    }
-    setTableBalanceDialogOpen(false);
-    setBalanceOptions(null);
   };
 
   /**
@@ -892,69 +821,6 @@ export default function TablesSection({ tournament, finalTablePromptOpen = false
             )}
           </div>
           <Button variant="outline" className="w-full" onClick={() => setUndoBustOutDialogOpen(false)}>Close</Button>
-        </DialogContent>
-      </Dialog>
-
-      {/* Table Balance Dialog */}
-      <Dialog open={tableBalanceDialogOpen} onOpenChange={setTableBalanceDialogOpen}>
-        <DialogContent className="sm:max-w-[440px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Scale className="h-4 w-4 text-amber-400" />
-              Table Imbalance
-            </DialogTitle>
-            <DialogDescription>
-              {balanceOptions && `${tableNames[balanceOptions.overloadedTable] || `Table ${balanceOptions.overloadedTable + 1}`} has ${balanceOptions.playersToMove.length} players vs ${
-                state.players.filter(p => p.seated && p.isActive !== false && p.tableAssignment?.tableIndex === balanceOptions.underloadedTable).length
-              } at ${tableNames[balanceOptions.underloadedTable] || `Table ${balanceOptions.underloadedTable + 1}`}`}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3 py-2">
-            {/* The rebuy offer that used to sit here is gone. A rebuy is asked at
-                the bust-out itself now (components/RebuyOffer.tsx), before this
-                dialog can open, so repeating it here would be a second question
-                about one bust-out — and by this point the rebuy moment has
-                passed, which is the whole rule. */}
-
-            <Button variant="outline" className="w-full justify-start h-auto p-4" onClick={balanceRandomly}>
-              <div className="text-left">
-                <div className="font-medium flex items-center gap-2">
-                  <Shuffle className="h-4 w-4" />
-                  Random — move a random player
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5">Let the app pick who moves</div>
-              </div>
-            </Button>
-            <Button
-              variant="outline"
-              className="w-full justify-start h-auto p-4"
-              onClick={() => {
-                setMoveMode(true);
-                setSelectedPlayerToMove(null);
-                setTableBalanceDialogOpen(false);
-                setBalanceOptions(null);
-              }}
-            >
-              <div className="text-left">
-                <div className="font-medium flex items-center gap-2">
-                  <MousePointerClick className="h-4 w-4" />
-                  Manual — choose who moves
-                </div>
-                <div className="text-xs text-muted-foreground mt-0.5">Use Move Players mode to pick</div>
-              </div>
-            </Button>
-          </div>
-          <Button
-            variant="ghost"
-            className="w-full text-muted-foreground"
-            onClick={() => {
-              setBalanceDismissedKey(imbalanceKey(currentImbalance));
-              setTableBalanceDialogOpen(false);
-              setBalanceOptions(null);
-            }}
-          >
-            Ignore for now
-          </Button>
         </DialogContent>
       </Dialog>
 

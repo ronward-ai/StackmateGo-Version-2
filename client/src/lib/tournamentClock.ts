@@ -145,3 +145,17 @@ export function secondsUntilNextBreak(
   }
   return null;
 }
+
+/**
+ * What is left of the level being played when its LENGTH changes.
+ *
+ * The time already played stays played: ten minutes into a fifteen-minute level
+ * made twenty has ten to go, not twenty. A level not yet started simply takes
+ * the new length. Shortened past what has been played, it keeps a last minute,
+ * so nobody's level ends the instant a number is typed.
+ */
+export function retimeLevel(oldDuration: number, secondsLeft: number, newDuration: number): number {
+  const played = Math.max(0, oldDuration - secondsLeft);
+  if (played === 0) return newDuration;
+  return Math.max(Math.min(60, newDuration), newDuration - played);
+}

@@ -106,7 +106,6 @@ export function LeagueSettingsDialog({ children, open: controlledOpen, onOpenCha
     updateSettings,
     updateStatsToDisplay,
     updateDisplaySettings,
-    saveSettingsToDatabase,
     resetToDefaults,
     calculatePoints,
     updateCustomFormula,
@@ -118,14 +117,8 @@ export function LeagueSettingsDialog({ children, open: controlledOpen, onOpenCha
     getSavedCustomFormulas
   } = hookData;
 
-  // Auto-save to Firestore (scoped to leagueId) whenever settings change
-  useEffect(() => {
-    if (!leagueId || !settings) return;
-    const timer = setTimeout(() => {
-      saveSettingsToDatabase('League Settings', true, settings);
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [settings, leagueId]);
+  // Saving lives in useLeagueSettings, and follows an EDIT: an effect here that
+  // saved whenever `settings` changed overwrote a league's scheme with defaults.
 
   const effectiveStatsOrder = settings.statsOrder?.length
     ? settings.statsOrder
