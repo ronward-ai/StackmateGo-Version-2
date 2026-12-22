@@ -39,6 +39,9 @@ export interface Player {
   earlierBustsBy?: { by?: string | null; then: 'rebuy' | 'reEntry' }[];
   /** Names this player was recorded under before a rename in the results editor (lib/resultsEdit.ts). */
   formerNames?: string[];
+  /** League players this person is NOT, though they share an old spelling — said by
+   *  the director when the name was added (lib/leagueRecorder.ts, othersIn). */
+  distinctFrom?: string[];
   prizeMoney?: number;
   isActive?: boolean;
   seatInfo?: { tableIndex: number; seatIndex: number; totalSeatedPlayers: number };

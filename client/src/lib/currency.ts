@@ -12,6 +12,15 @@
  */
 export const DEFAULT_CURRENCY = '£';
 
+/** Every currency the Structure tab offers, as [symbol, code]. The CSV export
+ *  reads the symbols too, to tell a signed figure from a formula (lib/csv.ts). */
+export const CURRENCIES: readonly (readonly [string, string])[] = [
+  ['$', 'USD'], ['€', 'EUR'], ['£', 'GBP'], ['¥', 'JPY'],
+  ['C$', 'CAD'], ['A$', 'AUD'], ['₹', 'INR'], ['R$', 'BRL'],
+  ['₽', 'RUB'], ['₺', 'TRY'], ['R', 'ZAR'], ['CHF', 'CHF'],
+  ['kr', 'SEK'], ['zł', 'PLN'], ['₴', 'UAH'], ['₪', 'ILS'],
+];
+
 export function currencyOf(settings?: { currency?: string } | null): string {
   const symbol = settings?.currency;
   return symbol && symbol.trim() ? symbol : DEFAULT_CURRENCY;

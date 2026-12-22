@@ -17,7 +17,7 @@
  * mirrored below line for line because they live inside a page effect and a
  * Firebase hook. If either of those changes shape, change this with it.
  */
-import { unconfirmedClaims, removalsDue, renamesDue, renameKey, recordsDue, recordedForGame, recordedStatsForGame, statsOfPlayer, type RecordedStats, findPlayerByName, alreadyRecorded, resultsToWithdraw, seasonForRecording, misfiledDue, samePerson } from '@/lib/leagueRecorder';
+import { unconfirmedClaims, removalsDue, renamesDue, renameKey, recordsDue, recordedForGame, recordedStatsForGame, statsOfPlayer, type RecordedStats, findPlayerByName, alreadyRecorded, resultsToWithdraw, seasonForRecording, misfiledDue, samePerson, othersIn, moneyDue, playedAtFor, type OtherNames } from '@/lib/leagueRecorder';
 import { standingsFromDocs } from '@/lib/leagueStandings';
 import { seasonRoster } from '@/lib/playerSeason';
 import { compareStandings, bestFinishOf } from '@/lib/standingsOrder';
@@ -56,11 +56,13 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
   let memory = new Map<string, number>();
   let claimedAt = new Map<string, number>();
   /** The harness clock (ms), for the claim-confirm window. */
-  let now = 1_000_000;
+  let now = Date.UTC(2026, 9, 1, 20);
   /** When true, the next write "lands" only locally and is then lost — a bad network. */
   let loseNextWrite = false;
   let statsMemory = new Map<string, RecordedStats>();
   let withdrawnRenames = new Set<string>();
+  let moneySent = new Map<string, number>();
+  let played: { gameId: string; at: number } | null = null;
 
   const standings = () => standingsFromDocs(playerDocs, results);
   /** What the recorder's snapshot shows — the live data, or a frozen copy that LAGS it. */
@@ -71,14 +73,14 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
   function recordResultByName(
     name: string, position: number, totalPlayers: number, knockouts: number, prizeMoney: number,
     buyIn: number, gameId: string, seasonId: string | null, allowReplace: boolean,
-    stats: ReturnType<typeof recordedStatsFor> & { prizePool?: number },
+    stats: ReturnType<typeof recordedStatsFor> & { prizePool?: number; others?: OtherNames; playedAt?: number | null },
   ) {
-    let target: { id: string } | undefined = findPlayerByName(standings(), name) ?? findPlayerByName(playerDocs, name);
+    let target: { id: string } | undefined = findPlayerByName(standings(), name, stats.others) ?? findPlayerByName(playerDocs, name, stats.others);
     if (!target) {
       target = { id: `lp${++seq}` };
       playerDocs.push({ id: target.id, name: name.trim() });
     }
-    if (!allowReplace && alreadyRecorded(playerDocs, results, name, gameId, [target.id])) return 'already' as const;
+    if (!allowReplace && alreadyRecorded(playerDocs, results, name, gameId, [target.id], stats.others)) return 'already' as const;
     if (loseNextWrite) { loseNextWrite = false; return 'written' as const; } // acknowledged locally, never saved
     const costs = { buyIn, rebuys: stats.rebuys, addons: stats.addons, rebuyAmount: stats.rebuyAmount, addonAmount: stats.addonAmount };
     const points = pointsFor(formula, position, totalPlayers, knockouts, buyInOf(costs), investedIn(costs),
@@ -88,14 +90,14 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
       position, totalPlayers, points, knockouts, prizeMoney, buyIn,
       rebuys: stats.rebuys, reEntries: stats.reEntries, addons: stats.addons,
       bountyWinnings: stats.bountyWinnings, rebuyAmount: stats.rebuyAmount, addonAmount: stats.addonAmount,
-      createdAt: new Date(Date.UTC(2026, 9, 1) + seq * 60_000).toISOString(),
+      createdAt: new Date(stats.playedAt ?? now + seq).toISOString(),
     });
     return 'written' as const;
   }
 
   /** useLeague.removeTournamentResultForPlayer, mirrored. */
-  function removeResultForPlayer(name: string, gameId: string) {
-    for (const doomed of resultsToWithdraw(playerDocs, results, name, gameId)) {
+  function removeResultForPlayer(name: string, gameId: string, others?: OtherNames) {
+    for (const doomed of resultsToWithdraw(playerDocs, results, name, gameId, others)) {
       results.splice(results.indexOf(doomed), 1);
     }
   }
@@ -111,21 +113,28 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
     const players = state.players || [];
     const active = players.filter(p => p.isActive !== false);
     const isFinished = active.length <= 1 && players.length > 1;
-    const cloud = recordedForGame(snapshot(), gameId);
+    const others = othersIn(players);
+    const cloud = recordedForGame(snapshot(), gameId, others);
+    const playedAt = playedAtFor({ results: frozen ?? results, gameId, nightLog: null, remembered: played?.gameId === gameId ? played.at : null, now });
+    played = playedAt ? { gameId, at: playedAt } : null;
     for (const id of unconfirmedClaims({ players, memory, claimedAt, cloud, now })) { memory.delete(id); claimedAt.delete(id); }
     for (const { player, formerName } of renamesDue(players, cloud, withdrawnRenames, (a, b) => samePerson(standings(), a, b))) {
-      removeResultForPlayer(formerName, gameId);
+      removeResultForPlayer(formerName, gameId, others);
       withdrawnRenames.add(renameKey(player.id, formerName));
       memory.set(player.id, 0); statsMemory.delete(player.id);
     }
     const { back, moved, changed } = removalsDue(players, memory, cloud,
-      { memory: statsMemory, cloud: recordedStatsForGame(snapshot(), gameId) });
+      { memory: statsMemory, cloud: recordedStatsForGame(snapshot(), gameId, others) });
     for (const p of [...back, ...moved, ...changed]) {
-      removeResultForPlayer(p.name, gameId); memory.set(p.id, 0); statsMemory.delete(p.id);
+      removeResultForPlayer(p.name, gameId, others); memory.set(p.id, 0); statsMemory.delete(p.id);
     }
     const recordingSeason = seasonForRecording(seasonId, displaySeasonId);
     if (!recordingSeason) return;
     for (const r of misfiledDue(results, gameId, seasonId)) r.seasonId = String(seasonId);
+    for (const m of moneyDue({ players, playerDocs, results: frozen ?? results, gameId, skip: id => memory.get(id) === 0, sent: moneySent })) {
+      moneySent.set(m.resultId, m.prizeMoney);
+      const r = results.find(x => x.id === m.resultId); if (r) r.prizeMoney = m.prizeMoney;
+    }
     for (const p of recordsDue(players, memory, cloud, isFinished)) {
       const replacing = memory.get(p.id) === 0;
       memory.set(p.id, p.position);
@@ -133,7 +142,7 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
       statsMemory.set(p.id, statsOfPlayer(p));
       const outcome = recordResultByName(p.name, p.position, players.length, p.knockouts || 0, p.prizeMoney || 0,
         state.prizeStructure?.buyIn ?? 10, gameId, recordingSeason, replacing,
-        { ...recordedStatsFor(p, state.prizeStructure), prizePool: prizePoolFor(players, state.prizeStructure).net });
+        { ...recordedStatsFor(p, state.prizeStructure), prizePool: prizePoolFor(players, state.prizeStructure).net, others, playedAt });
       if (outcome !== 'written') { if (replacing) memory.set(p.id, 0); else memory.delete(p.id); claimedAt.delete(p.id); }
     }
   }
@@ -152,7 +161,7 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
   }
 
   /** A reload or a second tab: the page's in-memory claims are gone. */
-  function forgetTab() { memory = new Map(); claimedAt = new Map(); statsMemory = new Map(); withdrawnRenames = new Set(); }
+  function forgetTab() { memory = new Map(); claimedAt = new Map(); statsMemory = new Map(); withdrawnRenames = new Set(); moneySent = new Map(); played = null; }
   /** Move the harness clock on. */
   function advance(ms: number) { now += ms; }
   /** The recorder's snapshot stops moving (it lags the writes) until thawed. */

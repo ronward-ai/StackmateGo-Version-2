@@ -56,6 +56,14 @@ export interface LogEvent {
 /** Far beyond any real night (~150 events), far below the 1 MiB document limit. */
 export const LOG_CAP = 1000;
 
+/**
+ * This page load. The console id survives a reload (sessionStorage), so numbering
+ * from it alone gave the first event after a reload the id of one the reload had
+ * LOST — and the backup went on looking strictly ahead, so pressing Restore then
+ * dropped the newer event (December audit, D30).
+ */
+const PAGE_LOAD = Math.random().toString(36).slice(2, 7);
+
 export type NewLogEvent = Omit<LogEvent, 'id'>;
 
 /** Only arrays of plausible events survive — the document is data, not trusted shape. */
@@ -67,11 +75,11 @@ export function logOf(value: unknown): LogEvent[] {
   );
 }
 
-export function appendEvent(log: LogEvent[] | undefined, consoleId: string, event: NewLogEvent): LogEvent[] {
+export function appendEvent(log: LogEvent[] | undefined, consoleId: string, event: NewLogEvent, pageLoad = PAGE_LOAD): LogEvent[] {
   const current = log ?? [];
   // The next number after this console's highest — not a count, which the cap
   // could shrink and so hand out an id already used.
-  const prefix = `${consoleId}:`;
+  const prefix = `${consoleId}.${pageLoad}:`;
   let n = 0;
   for (const e of current) {
     if (!e.id.startsWith(prefix)) continue;

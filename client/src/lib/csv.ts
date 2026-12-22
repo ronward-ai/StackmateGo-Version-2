@@ -1,3 +1,5 @@
+import { CURRENCIES } from './currency';
+
 /**
  * Turning a table on screen into a file a director can open in a spreadsheet.
  *
@@ -31,7 +33,11 @@ const FORMULA_STARTERS = ['=', '+', '-', '@', '\t', '\r'];
  * cell matching this cannot be a formula: there is nothing in it for a
  * spreadsheet to call.
  */
-const SIGNED_FIGURE = /^[+-]?[£$€¥₹]?\d[\d,]*(\.\d+)?%?$/;
+const SYMBOLS = CURRENCIES.map(([symbol]) => symbol)
+  .sort((a, b) => b.length - a.length)
+  .map(symbol => symbol.replace(/[$]/g, '\\$&'))
+  .join('|');
+const SIGNED_FIGURE = new RegExp(`^[+-]?(?:${SYMBOLS})?\\d[\\d,]*(\\.\\d+)?%?$`);
 
 export function neutraliseFormula(value: string): string {
   if (value.length === 0) return value;

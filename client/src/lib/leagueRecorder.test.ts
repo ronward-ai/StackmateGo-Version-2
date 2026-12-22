@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { recordedForGame, recordedPosition, removalsDue, recordsDue, nameKey, findPlayerByName, alreadyRecorded, renamesDue, renameKey } from './leagueRecorder';
+import { recordedForGame, recordedPosition, removalsDue, recordsDue, nameKey, findPlayerByName, alreadyRecorded, renamesDue, renameKey, othersIn } from './leagueRecorder';
 
 const league = (rows: Array<[string, string, number]>) => {
   const byName = new Map<string, any>();
@@ -343,5 +343,16 @@ describe('unconfirmedClaims — memory may not say "recorded" for long without t
   });
   it('a claim with no time recorded counts as old; a tombstone never expires', () => {
     expect(unconfirmedClaims({ ...base, memory: new Map([['p9', 9], ['p8', 0]]), claimedAt: new Map(), cloud: new Map() })).toEqual(['p9']);
+  });
+});
+
+// December audit, D10.
+describe('an alias and somebody here under that very name', () => {
+  const smith = { name: 'Dave Smith', aliases: ['Dave'], tournamentResults: [{ tournamentId: 'g', position: 3 }] };
+  it("does not read Dave Smith's result as Dave's while both are playing", () => {
+    expect(recordedForGame([smith], 'g', othersIn([{ name: 'Dave' }, { name: 'Dave Smith' }])).has('dave')).toBe(false);
+  });
+  it('still finds it for an old roster that carries only the old spelling', () => {
+    expect(recordedForGame([smith], 'g', othersIn([{ name: 'Dave' }])).get('dave')).toBe(3);
   });
 });

@@ -7,7 +7,8 @@ import { reportWriteFailure } from '@/lib/syncReporter';
 import { query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { sanitizeForFirestore } from '@/lib/utils';
 import { useSharedSnapshot } from '@/lib/sharedSnapshot';
-import { isRealLeagueId } from '@/lib/seasonProgress';
+import { isRealLeagueId, nextCurrentSeason } from '@/lib/seasonProgress';
+import { seasonIsGone } from './useSeasonGone';
 
 /** Stable empty references — required by useSharedSnapshot. */
 const EMPTY_SEASONS: Season[] = [];
@@ -213,10 +214,11 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
     });
   }, [leagueId, isLoading, dbSeasons.length]);
 
-  // Convert database seasons to MinimalSeason format, deduplicating by name
+  // Convert database seasons to MinimalSeason format. One row per DOCUMENT: they
+  // were deduplicated by name, so a second "Season 1" hid the first, possibly the
+  // current one (December audit, D6).
   const seasons: MinimalSeason[] = useMemo(() => {
     if (dbSeasons.length > 0) {
-      const seen = new Set<string>();
       const unique: MinimalSeason[] = [];
       // Newest first. There is no active-first ordering any more: the league's
       // activeSeasonId decides which season is current, and legacy data can
@@ -225,9 +227,6 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
         (a, b) => new Date(b.startDate).getTime() - new Date(a.startDate).getTime()
       );
       for (const season of sorted) {
-        const key = season.name.trim().toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
         unique.push({
           id: season.id,
           name: season.name,
@@ -279,6 +278,24 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
         reportWriteFailure('The league\u2019s current season', err);
       });
   }, [leagueId, leagueDoc, activeSeasonId, seasons]);
+
+  // A league already left pointing at a deleted season — healed, but only once the
+  // SERVER says the season is not there. The list alone is not enough: a season
+  // created on another device can be named by the league before it is listed here.
+  useEffect(() => {
+    if (!leagueId || !activeSeasonId || isLoading || dbSeasons.length === 0) return;
+    if (dbSeasons.some(s => String(s.id) === String(activeSeasonId))) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (!(await seasonIsGone(String(activeSeasonId))) || cancelled) return;
+        await updateDoc(doc(db, 'leagues', String(leagueId)), {
+          activeSeasonId: nextCurrentSeason(dbSeasons, String(activeSeasonId)),
+        });
+      } catch { /* offline, or not the owner: nothing is known, so nothing changes */ }
+    })();
+    return () => { cancelled = true; };
+  }, [leagueId, activeSeasonId, isLoading, dbSeasons]);
 
   // Format season date range for display
   /**
@@ -360,6 +377,16 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
       const resultsSnap = await getDocs(query(collections.tournamentResults, where('seasonId', '==', sid)));
       await Promise.all(resultsSnap.docs.map(d => deleteDoc(doc(db, 'tournamentResults', d.id))));
 
+      // The league must not go on pointing at a season that is gone: nothing is
+      // then confirmed as current, and a new league game records nothing (D6).
+      // Moved BEFORE the season goes, so a failure leaves a season, not a hole.
+      if (String(activeSeasonId) === sid) {
+        await updateDoc(doc(db, 'leagues', String(leagueId)), {
+          activeSeasonId: nextCurrentSeason(dbSeasons, sid),
+        });
+        backfilledLeagues.delete(String(leagueId));
+      }
+
       await deleteSeasonMutation.mutateAsync(seasonId);
 
       queryClient.invalidateQueries({ queryKey: ['leaguePlayers', leagueId] });
@@ -368,7 +395,7 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
       console.error('Failed to delete season:', error);
       throw error;
     }
-  }, [leagueId, deleteSeasonMutation, queryClient]);
+  }, [leagueId, deleteSeasonMutation, queryClient, activeSeasonId, dbSeasons]);
 
   /**
    * True only when `currentSeason` is the league's own pointer, found among the
@@ -384,6 +411,8 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
     currentSeason,
     currentSeasonConfirmed,
     activeSeasonId,
+    /** Season ids the server has actually listed for this league; null until then. */
+    knownSeasonIds: isLoading || dbSeasons.length === 0 ? null : dbSeasons.map(s => String(s.id)),
     isLoading,
     formatSeasonDateRange,
     addSeason,

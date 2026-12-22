@@ -1105,7 +1105,7 @@ export function useTournament(tournamentId?: string) {
   }, [broadcastTournamentAction]);
 
   // Add player with comprehensive initialization
-  const addPlayer = useCallback((name: string) => {
+  const addPlayer = useCallback((name: string, distinctFrom?: string[]) => {
     if (name.trim() === '') return;
 
     setState(logging(prev => {
@@ -1119,6 +1119,7 @@ export function useTournament(tournamentId?: string) {
       const newPlayer = {
         id: uuidv4(),
         name: name.trim(),
+        ...(distinctFrom?.length ? { distinctFrom } : {}),
         knockouts: 0,
         seated: false,
         isActive: true,
@@ -1656,7 +1657,7 @@ export function useTournament(tournamentId?: string) {
           : p
       );
 
-      const newState = { ...prev, players: updatedPlayers };
+      const newState = { ...prev, players: repriceMovedFinishers(prev.players, updatedPlayers, prev.prizeStructure) };
       broadcastTournamentAction('player_addon', newState);
       return newState;
     }));
@@ -2092,6 +2093,12 @@ export function useTournament(tournamentId?: string) {
 
       const newState = {
         ...prev,
+        // Anyone already out is paid from the structure as it now stands. Not on a
+        // FINISHED game: there a change is next week's structure, and must not
+        // re-price the night that has just been played (Edit results does that).
+        players: gameIsOver(prev.players)
+          ? prev.players
+          : repriceMovedFinishers(prev.players, prev.players, newPrizeStructure),
         prizeStructure: newPrizeStructure
       };
 

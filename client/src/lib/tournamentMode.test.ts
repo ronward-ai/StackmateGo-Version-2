@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { isLeagueTournament, isLeagueGame, modeLockReason, leagueSwitchLockReason } from './tournamentMode';
+import { isLeagueTournament, isLeagueGame, modeLockReason, leagueSwitchLockReason , leagueToReturnTo } from "./tournamentMode";
 
 describe('isLeagueTournament', () => {
   it('is a league game when the flag is set on the document', () => {
@@ -165,5 +165,21 @@ describe('isLeagueGame — the console state, one order (Oct correctness debt)',
     expect(isLeagueGame({ details: { type: 'database' }, settings: { leagueId: 'L1' } })).toBe(true);
     expect(isLeagueGame({ details: { type: 'database' }, settings: {} })).toBe(false);
     expect(isLeagueGame(null)).toBe(false);
+  });
+});
+
+// December audit, D9.
+describe('leagueToReturnTo', () => {
+  const leagues = [{ id: 'A', name: 'Fish' }, { id: 'B', name: 'Chips' }];
+  const game = (over: any = {}) => ({ players: [{ position: 0 }, { position: 0 }] as any[], settings: { leagueId: 'A', isSeasonTournament: true }, ...over });
+  it("puts tonight's league back when another was left selected", () => {
+    expect(leagueToReturnTo(game(), 'B', leagues)?.id).toBe('A');
+  });
+  it('leaves everything else alone', () => {
+    expect(leagueToReturnTo(game(), 'A', leagues)).toBeNull();
+    expect(leagueToReturnTo(game({ players: [] }), 'B', leagues)).toBeNull();
+    expect(leagueToReturnTo(game({ settings: { leagueId: 'A', isSeasonTournament: false } }), 'B', leagues)).toBeNull();
+    expect(leagueToReturnTo(game({ settings: { leagueId: 'gone', isSeasonTournament: true } }), 'B', leagues)).toBeNull();
+    expect(leagueToReturnTo(game({ players: [{ isActive: false, position: 1 }, { isActive: false, position: 2 }] }), 'B', leagues)).toBeNull();
   });
 });

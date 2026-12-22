@@ -535,3 +535,95 @@ describe('the first player out on a patchy hotspot (reported: 8 of 9 games, noth
     expectCleanGame(league, 'g1', 3);
   });
 });
+
+// December audit, D7, D8, D10 and D31.
+describe('correcting a night, and names that used to be somebody else', () => {
+  const PRIZE = { buyIn: 10, allowRebuys: true, rebuyAmount: 10, manualPayouts: [{ position: 1, percentage: 60 }, { position: 2, percentage: 40 }] };
+  const of = (league: ReturnType<typeof createLeague>, gameId: string, name: string) => {
+    const ids = league.playerDocs.filter(p => p.name === name).map(p => p.id);
+    return league.results.filter(r => r.tournamentId === gameId && ids.includes(r.leaguePlayerId));
+  };
+
+  it('missed rebuys added in Edit results reach the league as money, without rescoring', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob', 'Cat', 'Dan'], PRIZE);
+    n.bust('Dan', 'Amy'); n.bust('Cat', 'Amy'); n.bust('Bob', 'Amy');
+    expect(of(league, 'g1', 'Amy')[0].prizeMoney).toBe(24);
+    const bob = of(league, 'g1', 'Bob')[0];
+
+    const rows = editRowsFrom(n.s().players);
+    const dan = rows.find(r => r.name === 'Dan')!;
+    dan.busts = [{ by: null, then: 'rebuy' }, { by: null, then: 'rebuy' }, ...dan.busts] as any;
+    act(() => { n.h.result.current.applyResultsEdit(rows); });
+    n.sync(); n.sync();
+    expect(of(league, 'g1', 'Amy')[0].prizeMoney).toBe(36);
+    expect(of(league, 'g1', 'Bob')[0]).toMatchObject({ id: bob.id, points: bob.points, prizeMoney: 24 });
+    n.done();
+  });
+
+  it('payouts changed after a paid player is out move their money, and the league\u2019s', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob', 'Cat'], { ...PRIZE, manualPayouts: [{ position: 1, percentage: 90 }, { position: 3, percentage: 10 }] });
+    n.bust('Cat', 'Amy');
+    expect(of(league, 'g1', 'Cat')[0].prizeMoney).toBe(3);
+    act(() => { n.h.result.current.updatePrizeStructure({ manualPayouts: [{ position: 1, percentage: 80 }, { position: 3, percentage: 20 }] }); });
+    n.sync();
+    expect(of(league, 'g1', 'Cat')[0].prizeMoney).toBe(6);
+    n.done();
+  });
+
+  it('a structure changed once the game is over does not re-price it', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob'], PRIZE);
+    n.bust('Bob', 'Amy');
+    act(() => { n.h.result.current.updatePrizeStructure({ buyIn: 50 }); });
+    n.sync();
+    expect(of(league, 'g1', 'Amy')[0].prizeMoney).toBe(12);
+    n.done();
+  });
+
+  it('an old night corrected keeps its own date, even with every result withdrawn', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob', 'Cat'], PRIZE);
+    n.bust('Cat', 'Amy'); n.bust('Bob', 'Amy');
+    const played = league.results[0].createdAt.slice(0, 10);
+    league.advance(30 * 24 * 60 * 60 * 1000);
+    league.forgetTab();
+    n.undo('Bob'); n.undo('Cat');
+    expect(league.results).toHaveLength(0);
+    n.bust('Bob', 'Cat'); n.bust('Amy', 'Cat');
+    expect(league.results.map(r => r.createdAt.slice(0, 10))).toEqual([played, played, played]);
+    n.done();
+  });
+
+  it('a second Dave, playing alongside the renamed one, gets his own row', () => {
+    const league = createLeague();
+    const n1 = night(league, 'g1', 'spring', ['Dave', 'Bob'], PRIZE);
+    n1.bust('Dave', 'Bob'); n1.done();
+    league.renamePlayer('Dave', 'Dave Smith');
+
+    const n2 = night(league, 'g2', 'spring', ['Dave', 'Dave Smith', 'Bob'], PRIZE);
+    n2.bust('Dave Smith', 'Bob'); n2.sync();
+    n2.bust('Dave', 'Bob');
+    n2.done();
+    expectCleanGame(league, 'g2', 3);
+    expect(of(league, 'g2', 'Dave Smith')[0].position).toBe(3);
+    expect(of(league, 'g2', 'Dave')[0].position).toBe(2);
+    league.forgetTab();
+    expect(of(league, 'g1', 'Dave Smith')).toHaveLength(1);
+  });
+
+  it('and gets it when the renamed one stays at home, once the director has said so', () => {
+    const league = createLeague();
+    const n1 = night(league, 'g1', 'spring', ['Dave', 'Bob'], PRIZE);
+    n1.bust('Dave', 'Bob'); n1.done();
+    league.renamePlayer('Dave', 'Dave Smith');
+
+    const n2 = night(league, 'g2', 'spring', ['Bob', 'Cat'], PRIZE);
+    act(() => { n2.h.result.current.addPlayer('Dave', ['Dave Smith']); });
+    n2.bust('Dave', 'Bob');
+    n2.done();
+    expect(of(league, 'g2', 'Dave Smith')).toHaveLength(0);
+    expect(of(league, 'g2', 'Dave')).toHaveLength(1);
+  });
+});

@@ -19,7 +19,7 @@ vi.mock('@/lib/liveGameWrite', () => ({
   get releaseLiveGameControl() { return releaseLiveGameControl; },
 }));
 
-import { useReleaseControlOnLeave } from './useReleaseControlOnLeave';
+import { useReleaseControlOnLeave, forgetHeldGame } from './useReleaseControlOnLeave';
 
 type Harness = { id: string | null; signedIn?: boolean };
 
@@ -35,6 +35,7 @@ const drive = (h: Harness) => {
 
 beforeEach(() => {
   released.length = 0;
+  forgetHeldGame();
   releaseLiveGameControl.mockClear();
 });
 
@@ -86,6 +87,13 @@ describe('useReleaseControlOnLeave', () => {
     const { to } = drive({ id: null });
     to({ id: 'game-a' });
     expect(releaseLiveGameControl).not.toHaveBeenCalled();
+  });
+
+  // The director route is keyed on the id, so A to B is an unmount and a mount.
+  it('hands back the game left when the console is remounted on another', () => {
+    render(<Probe h={{ id: 'game-a' }} />).unmount();
+    render(<Probe h={{ id: 'game-b' }} />);
+    expect(released.map(r => r.id)).toEqual(['game-a']);
   });
 
   // The rule on this write is isExistingDocOwner, so signed out it can only fail

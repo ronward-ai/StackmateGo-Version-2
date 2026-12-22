@@ -1,3 +1,4 @@
+import { CURRENCIES } from './currency';
 import { describe, it, expect } from 'vitest';
 import { csvCell, csvFilename, csvRow, neutraliseFormula, toCsv } from './csv';
 
@@ -98,5 +99,16 @@ describe('signed figures stay numbers (Oct Low)', () => {
   });
   it.each(['-2+3', '+£40)', '-1*cmd', '+SUM(A1)', '-£', '=1'])('still defuses %s', (v) => {
     expect(neutraliseFormula(v)).toBe(`'${v}`);
+  });
+});
+
+// December audit, D23: every currency the app offers, not five of them.
+describe('signed figures in every offered currency', () => {
+  it.each(CURRENCIES.map(c => c[0]))('%s sums rather than arriving as text', symbol => {
+    expect(neutraliseFormula(`-${symbol}30`)).toBe(`-${symbol}30`);
+    expect(neutraliseFormula(`+${symbol}1,250`)).toBe(`+${symbol}1,250`);
+  });
+  it('still defuses a formula that starts like one', () => {
+    expect(neutraliseFormula('-R1+cmd()')).toBe("'-R1+cmd()");
   });
 });

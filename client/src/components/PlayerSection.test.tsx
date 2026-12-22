@@ -59,6 +59,19 @@ describe('PlayerSection', () => {
     expect(h.addPlayer.mock.calls[0][0]).toBe('Bob');
   });
 
+  // December audit, D10: an old name may be a habit or a new person.
+  it('asks who an old name means, and tells the game when it is somebody new', () => {
+    const league = { isLeagueMode: true, leaguePlayers: [{ name: 'Dave Smith', aliases: ['Dave'], tournamentResults: [{}] }] };
+    const h = harness([p('amy')], undefined, 0, null, league);
+    typeAndAdd('Dave');
+    expect(h.addPlayer).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'No, someone new' }));
+    expect(h.addPlayer).toHaveBeenCalledWith('Dave', ['Dave Smith']);
+    typeAndAdd('Dave');
+    fireEvent.click(screen.getByRole('button', { name: 'Yes, add Dave Smith' }));
+    expect(h.addPlayer).toHaveBeenLastCalledWith('Dave Smith');
+  });
+
   it('warns once late entry has closed, and adds only on confirm', () => {
     const h = harness([p('amy')], { buyIn: 10, lateEntryLevels: 2, manualPayouts: [] }, 5);
     typeAndAdd('Late');

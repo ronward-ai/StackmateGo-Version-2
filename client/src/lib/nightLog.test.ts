@@ -22,25 +22,25 @@ const ev = (over: Partial<NewLogEvent> = {}): NewLogEvent => ({
 
 describe('appendEvent', () => {
   it('ids are per console and deterministic from the log being appended to', () => {
-    const a = appendEvent([], 'laptop', ev());
-    const b = appendEvent(a, 'laptop', ev({ kind: 'rebuy' }));
-    expect(b.map(e => e.id)).toEqual(['laptop:0', 'laptop:1']);
+    const a = appendEvent([], 'laptop', ev(), 'L');
+    const b = appendEvent(a, 'laptop', ev({ kind: 'rebuy' }), 'L');
+    expect(b.map(e => e.id)).toEqual(['laptop.L:0', 'laptop.L:1']);
     // An updater called twice on the same log yields the same event.
-    expect(appendEvent(a, 'laptop', ev({ kind: 'rebuy' }))).toEqual(b);
+    expect(appendEvent(a, 'laptop', ev({ kind: 'rebuy' }), 'L')).toEqual(b);
   });
 
   it('two consoles never mint the same id', () => {
-    const laptop = appendEvent([], 'laptop', ev());
-    const phone = appendEvent(laptop, 'phone', ev({ at: 2000 }));
-    expect(phone.map(e => e.id)).toEqual(['laptop:0', 'phone:0']);
+    const laptop = appendEvent([], 'laptop', ev(), 'L');
+    const phone = appendEvent(laptop, 'phone', ev({ at: 2000 }), 'L');
+    expect(phone.map(e => e.id)).toEqual(['laptop.L:0', 'phone.L:0']);
   });
 
   it('caps the log, and the cap never hands out an id already used', () => {
     let log: LogEvent[] = [];
-    for (let i = 0; i < LOG_CAP + 5; i++) log = appendEvent(log, 'c', ev({ at: i }));
+    for (let i = 0; i < LOG_CAP + 5; i++) log = appendEvent(log, 'c', ev({ at: i }), 'L');
     expect(log).toHaveLength(LOG_CAP);
     expect(new Set(log.map(e => e.id)).size).toBe(LOG_CAP);
-    expect(log[log.length - 1].id).toBe(`c:${LOG_CAP + 4}`);
+    expect(log[log.length - 1].id).toBe(`c.L:${LOG_CAP + 4}`);
   });
 });
 
@@ -129,5 +129,16 @@ describe('eventsBetween', () => {
     const before = { players: [p('a', { isActive: false, position: 3 }), p('b')] };
     const after = { players: [p('a', { isActive: false, position: 4 }), p('b')] };
     expect(eventsBetween(before, after, 1, 1)).toEqual([]);
+  });
+});
+
+// December audit, D30: the console id survives a reload, so the page load must not.
+describe('an event after a reload', () => {
+  it('never takes the id of one the reload lost', () => {
+    const e = { at: 1, level: 1, kind: 'added' as const };
+    const before = appendEvent([], 'c', e, 'load1');
+    const lost = appendEvent(before, 'c', e, 'load1');
+    const after = appendEvent(before, 'c', e, 'load2');
+    expect(after[1].id).not.toBe(lost[1].id);
   });
 });

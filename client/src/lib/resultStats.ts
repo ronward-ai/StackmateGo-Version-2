@@ -278,8 +278,7 @@ export function totalsAcross(results: ResultCosts[]): ResultTotals {
  *
  * So a moved finisher's money is rebuilt: the payout for the place they now hold,
  * from the pool as it stands, plus the bounty money from `bountyTakeFor`, the one
- * derivation of it. Players whose place did not change keep their figure
- * untouched, by identity.
+ * derivation of it. A figure that comes out the same keeps its object, by identity.
  */
 export function repricedForNewPlaces<T extends { id: string; position?: number | null; prizeMoney?: number } & BountyPlayerLike>(
   before: readonly T[],
@@ -290,7 +289,12 @@ export function repricedForNewPlaces<T extends { id: string; position?: number |
   const was = new Map(before.map(p => [p.id, p.position]));
   return after.map(p => {
     const pos = Number(p.position);
-    if (!(pos > 0) || was.get(p.id) === p.position) return p;
-    return { ...p, prizeMoney: payoutFor(pos) + bountyTakeFor(p, structure).money };
+    if (!(pos > 0)) return p;
+    // Same place: re-priced as well, since the pool or the split may have moved
+    // under them (December audit, D31) — unless there is no split to price from,
+    // where the stored figure is all there is.
+    if (was.get(p.id) === p.position && !(structure as any)?.manualPayouts?.length) return p;
+    const prizeMoney = payoutFor(pos) + bountyTakeFor(p, structure).money;
+    return p.prizeMoney === prizeMoney ? p : { ...p, prizeMoney };
   });
 }

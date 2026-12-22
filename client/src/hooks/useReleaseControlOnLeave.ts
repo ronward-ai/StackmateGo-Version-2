@@ -1,5 +1,14 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { releaseLiveGameControl } from '@/lib/liveGameWrite';
+
+/**
+ * The game this TAB last drove. Module scope, not a ref: the director route is
+ * keyed on the tournament id, so moving from one game to another remounts the
+ * whole console, and a ref forgot the game being left at exactly the moment it was
+ * needed (December audit, D32).
+ */
+let lastHeld: string | null = null;
+export function forgetHeldGame(): void { lastHeld = null; }
 
 /**
  * Hand back the game this device has moved OFF.
@@ -41,12 +50,10 @@ export function useReleaseControlOnLeave(
   /** Whether a real account is signed in. */
   signedIn: boolean,
 ): void {
-  const previousRef = useRef<string | null>(null);
-
   useEffect(() => {
-    const previous = previousRef.current;
+    const previous = lastHeld;
     const current = activeTournamentId || null;
-    previousRef.current = current;
+    lastHeld = current;
 
     // The first game a console opens leaves nothing behind, and an unchanged id
     // is every ordinary re-render — this page re-renders once a second, because

@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { leagueSwitchLockReason, isLeagueTournament } from '@/lib/tournamentMode';
+import { toast } from '@/hooks/use-toast';
+import { leagueSwitchLockReason, isLeagueTournament, leagueToReturnTo } from '@/lib/tournamentMode';
 import { gameIdOf } from '@/lib/localGameId';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -75,13 +76,24 @@ export default function LeagueSection({ tournament, readOnly = false, nextGame, 
     setShowLeagueSettings(true);
   }, []);
 
-  const { league, leaguePlayers } = useLeague();
+  const { league, leaguePlayers, userLeagues, switchLeague } = useLeague();
   const { currentSeason, formatSeasonDateRange } = useSeasons({ leagueId: league?.id });
 
   const gameNumber = useMemo(
     () => gameNumberFor(currentSeason?.id, leaguePlayers, gameIdOf(tournament?.state?.details) ?? undefined),
     [currentSeason?.id, leaguePlayers, tournament?.state?.details?.localGameId, tournament?.state?.details?.id],
   );
+
+  // Tonight's game belongs to one league, and results wait while another is
+  // selected. Looking at another league and closing the dialog left it selected;
+  // the picker then locked at the first bust-out and nothing was recorded all
+  // night (December audit, D9). So closing puts the game's own league back.
+  const returnToGamesLeague = () => {
+    const own = leagueToReturnTo(tournament?.state, league?.id, userLeagues);
+    if (!own) return;
+    switchLeague(String(own.id));
+    toast({ title: `Back to ${own.name}`, description: "Tonight's game is in that league, so its results go there." });
+  };
 
   /** One line of context under the title: progress, then the date range. */
   const seasonSummary = useMemo(() => {
@@ -111,7 +123,7 @@ export default function LeagueSection({ tournament, readOnly = false, nextGame, 
     <SeasonSetupContext.Provider value={readOnly ? null : openSeasonSetup}>
       <LeagueSettingsDialog
         open={showLeagueSettings}
-        onOpenChange={o => { setShowLeagueSettings(o); if (!o) setSetUpNewSeason(false); }}
+        onOpenChange={o => { setShowLeagueSettings(o); if (!o) { setSetUpNewSeason(false); returnToGamesLeague(); } }}
         startNewSeason={setUpNewSeason}
         leagueLockReason={leagueSwitchLockReason(
           tournament?.state?.players,

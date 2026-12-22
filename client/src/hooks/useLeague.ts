@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { standingsFromDocs } from '@/lib/leagueStandings';
-import { nameKey, findPlayerByName, alreadyRecorded, playerIdsForName, resultsToWithdraw } from '@/lib/leagueRecorder';
+import { nameKey, findPlayerByName, alreadyRecorded, playerIdsForName, resultsToWithdraw, type OtherNames } from '@/lib/leagueRecorder';
 import { buyInOf, investedIn } from '@/lib/resultStats';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useLeagueSettings } from '@/hooks/useLeagueSettings';
@@ -375,6 +375,8 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       tournamentName?: string;
       tournamentId?: string;
       seasonId?: string | null; // ← added
+      /** Only for a corrected old night; otherwise the server's own time. */
+      createdAt?: Date;
     }) => {
       if (!currentLeagueId) throw new Error('No active league');
       const newResult = sanitizeForFirestore({
@@ -393,7 +395,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         bountyWinnings: resultData.bountyWinnings || 0,
         rebuyAmount: resultData.rebuyAmount || 0,
         addonAmount: resultData.addonAmount || 0,
-        createdAt: serverTimestamp()
+        createdAt: resultData.createdAt ?? serverTimestamp()
       });
       const docRef = await addDoc(collections.tournamentResults, newResult);
 
@@ -465,6 +467,10 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       addonAmount?: number;
       /** The game's real prize pool, for the formula's `z`. */
       prizePool?: number;
+      /** Everyone in the game by name, so an alias is not taken for one of them. */
+      others?: OtherNames;
+      /** When the game was played, if not tonight (playedAtFor). Null = now. */
+      playedAt?: number | null;
     },
   ): Promise<RecordOutcome> => {
     try {
@@ -477,7 +483,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       // leaguePlayers may be stale when multiple players are recorded concurrently
       // (e.g. tournament end). Use a shared in-flight promise per name so only one
       // Firestore creation fires even if all callers see an empty leaguePlayers.
-      let targetPlayer: any = findPlayerByName(leaguePlayers, playerName);
+      let targetPlayer: any = findPlayerByName(leaguePlayers, playerName, stats?.others);
 
       if (!targetPlayer) {
         const lowerName = nameKey(playerName);
@@ -494,7 +500,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
               query(collections.leaguePlayers, where('leagueId', '==', String(leagueId)))
             );
             const existing = findPlayerByName(
-              snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })), playerName,
+              snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })), playerName, stats?.others,
             );
             if (existing) return existing;
             return createPlayerMutation.mutateAsync({ name: playerName.trim() });
@@ -519,7 +525,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       if (tournamentId && !allowReplace) {
         // Under ANY document sharing the name, not just the merged row's
         // primary id — see alreadyRecorded in lib/leagueRecorder.ts.
-        if (alreadyRecorded(cloudPlayersRef.current, cloudResultsRef.current, playerName, tournamentId, [targetPlayer.id])) return 'already';
+        if (alreadyRecorded(cloudPlayersRef.current, cloudResultsRef.current, playerName, tournamentId, [targetPlayer.id], stats?.others)) return 'already';
       }
 
       // Calculate points.
@@ -569,7 +575,8 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         bountyWinnings: stats?.bountyWinnings || 0,
         rebuyAmount: stats?.rebuyAmount || 0,
         addonAmount: stats?.addonAmount || 0,
-        tournamentDate: new Date(),
+        tournamentDate: stats?.playedAt ? new Date(stats.playedAt) : new Date(),
+        ...(stats?.playedAt ? { createdAt: new Date(stats.playedAt) } : {}),
         tournamentName: 'Tournament Result',
         tournamentId,
         seasonId: seasonId ?? activeSeasonId
@@ -590,7 +597,12 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
     await updateDoc(doc(db, 'tournamentResults', String(resultId)), { seasonId: String(seasonId) });
   }, []);
 
-  const removeTournamentResultForPlayer = useCallback(async (playerName: string, tournamentId: string) => {
+  /** Correct the money on one result, and nothing else, so nothing is rescored (moneyDue). */
+  const setResultMoney = useCallback(async (resultId: string, prizeMoney: number) => {
+    await updateDoc(doc(db, 'tournamentResults', String(resultId)), { prizeMoney });
+  }, []);
+
+  const removeTournamentResultForPlayer = useCallback(async (playerName: string, tournamentId: string, others?: OtherNames) => {
     if (!currentLeagueId) return;
     try {
       // 1. Every player DOCUMENT that is this person — duplicates included.
@@ -604,10 +616,10 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       // the result withdrawn. The stale result then stood beside the corrected
       // one. Asked of the server when the snapshot does not know them.
       let playerDocs: Array<{ id: string; name?: string }> = cloudPlayersRef.current;
-      if (playerIdsForName(playerDocs, playerName).length === 0) {
+      if (playerIdsForName(playerDocs, playerName, others).length === 0) {
         const roster = await getDocs(query(collections.leaguePlayers, where('leagueId', '==', String(currentLeagueId))));
         playerDocs = roster.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
-        if (playerIdsForName(playerDocs, playerName).length === 0) return;
+        if (playerIdsForName(playerDocs, playerName, others).length === 0) return;
       }
 
       // 2. This game's results, then only this person's.
@@ -620,7 +632,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       const docs = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
 
       // 3. Delete them
-      const doomed = resultsToWithdraw(playerDocs, docs, playerName, tournamentId);
+      const doomed = resultsToWithdraw(playerDocs, docs, playerName, tournamentId, others);
       await Promise.all(doomed.map(r => deleteDoc(doc(db, 'tournamentResults', r.id))));
 
       // 4. Invalidate queries
@@ -712,6 +724,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
     leaguePlayers,
     recordResultByName,
     refileResult,
+    setResultMoney,
     /** This league's results as stored, each with `pendingWrite` — for the recorder's repairs. */
     leagueResults: cloudResults,
     /** The raw player documents, duplicates and aliases included — for the League check. */

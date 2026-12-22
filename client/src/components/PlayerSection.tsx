@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { blindLevelIndex } from '@/lib/entryLimits';
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { aliasOwner } from "@/lib/leagueRecorder";
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from '@/components/ui/alert-dialog';
@@ -31,7 +32,7 @@ interface PlayerSectionProps {
    * of the account's Recent Players (`lib/recentPlayers.ts`'s `leagueSuggestions`).
    */
   isLeagueMode?: boolean;
-  leaguePlayers?: readonly { name?: string | null; tournamentResults?: readonly unknown[] | null }[] | null;
+  leaguePlayers?: readonly { name?: string | null; aliases?: readonly (string | null)[] | null; tournamentResults?: readonly unknown[] | null }[] | null;
 }
 
 export default function PlayerSection({ tournament, failsafeFor = null, isLeagueMode = false, leaguePlayers = null }: PlayerSectionProps) {
@@ -106,6 +107,9 @@ export default function PlayerSection({ tournament, failsafeFor = null, isLeague
   const [playerName, setPlayerName] = useState('');
   /** A player waiting on the late-entry confirmation. */
   const [pendingLateEntry, setPendingLateEntry] = useState<string | null>(null);
+  const [pendingDistinct, setPendingDistinct] = useState<string[] | undefined>();
+  /** A name that is a league player's OLD name: them, or somebody new? */
+  const [pendingAlias, setPendingAlias] = useState<{ typed: string; owner: string } | null>(null);
 
   // KO dialog state
   /** How many will not fit, when Seat Players has been pressed on too big a
@@ -234,26 +238,41 @@ export default function PlayerSection({ tournament, failsafeFor = null, isLeague
   const blindLevel = blindLevelIndex(state.levels, state.currentLevel);
   const lateEntryClosed = lateEntryClosedReason(state.prizeStructure, blindLevel);
 
-  const commitAddPlayer = (name: string) => {
+  const alreadyIn = (name: string) => state.players.some(p => p.name.toLowerCase() === name.toLowerCase());
+
+  const commitAddPlayer = (name: string, distinctFrom?: string[]) => {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    if (state.players.some(p => p.name.toLowerCase() === trimmed.toLowerCase())) return;
-    addPlayer(trimmed);
+    if (!trimmed || alreadyIn(trimmed)) return;
+    if (distinctFrom) addPlayer(trimmed, distinctFrom); else addPlayer(trimmed);
     saveRecentPlayer(trimmed);
     setPlayerName('');
     setShowAutocomplete(false);
   };
 
-  const attemptAddPlayer = (name: string) => {
+  const attemptAddPlayer = (name: string, distinctFrom?: string[]) => {
     const trimmed = name.trim();
     if (!trimmed) return;
-    if (state.players.some(p => p.name.toLowerCase() === trimmed.toLowerCase())) return;
-    if (lateEntryClosed) {
-      setPendingLateEntry(trimmed);
+    if (alreadyIn(trimmed)) {
+      // Said, not swallowed (December audit, D22): the box simply kept the name.
+      toast({ title: `${trimmed} is already in this game`, description: 'Two people with one name? Add a surname or an initial.' });
       setShowAutocomplete(false);
       return;
     }
-    commitAddPlayer(trimmed);
+    // A name a league player was RENAMED from may be them by habit, or a new
+    // person who really is called that. Only the director knows (D10).
+    const owner = isLeagueMode && !distinctFrom ? aliasOwner(leaguePlayers, trimmed) : undefined;
+    if (owner && !alreadyIn(owner)) {
+      setPendingAlias({ typed: trimmed, owner });
+      setShowAutocomplete(false);
+      return;
+    }
+    if (lateEntryClosed) {
+      setPendingLateEntry(trimmed);
+      setPendingDistinct(distinctFrom);
+      setShowAutocomplete(false);
+      return;
+    }
+    commitAddPlayer(trimmed, distinctFrom);
   };
 
   const handleAddPlayer = () => attemptAddPlayer(playerName);
@@ -802,6 +821,31 @@ export default function PlayerSection({ tournament, failsafeFor = null, isLeague
         onConfirm={handleBustOut}
       />
 
+      <AlertDialog open={!!pendingAlias} onOpenChange={open => { if (!open) setPendingAlias(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Is this {pendingAlias?.owner}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingAlias?.owner} used to be called {pendingAlias?.typed} in this league. Tonight's result goes to whoever you pick.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className={buttonVariants({ variant: 'outline' })}
+              onClick={() => { if (pendingAlias) attemptAddPlayer(pendingAlias.typed, [pendingAlias.owner]); setPendingAlias(null); }}
+            >
+              No, someone new
+            </AlertDialogAction>
+            <AlertDialogAction
+              onClick={() => { if (pendingAlias) attemptAddPlayer(pendingAlias.owner); setPendingAlias(null); }}
+            >
+              Yes, add {pendingAlias?.owner}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Late entry closed — warn, do not refuse. See attemptAddPlayer. */}
       <AlertDialog
         open={!!pendingLateEntry}
@@ -823,7 +867,7 @@ export default function PlayerSection({ tournament, failsafeFor = null, isLeague
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (pendingLateEntry) commitAddPlayer(pendingLateEntry);
+                if (pendingLateEntry) commitAddPlayer(pendingLateEntry, pendingDistinct);
                 setPendingLateEntry(null);
               }}
             >

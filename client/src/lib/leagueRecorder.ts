@@ -21,7 +21,7 @@
  * either.
  */
 
-import { isRealSeasonId } from './seasonProgress';
+import { isRealSeasonId, resultTime } from './seasonProgress';
 
 export interface RecorderPlayer {
   id: string;
@@ -66,18 +66,54 @@ export function statsOfPlayer(p: { knockouts?: number; rebuys?: number; reEntrie
 export function recordedStatsForGame(
   leaguePlayers: readonly LeaguePlayerResults[] | null | undefined,
   gameId: string | null | undefined,
+  others?: OtherNames,
 ): Map<string, RecordedStats> {
-  const out = new Map<string, RecordedStats>();
-  if (!gameId) return out;
   const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
-  for (const lp of leaguePlayers ?? []) {
+  return byRecordedName(leaguePlayers, gameId, others, hit => ({
+    knockouts: num(hit.playersEliminatedCount),
+    rebuys: num(hit.rebuys),
+    reEntries: num(hit.reEntries),
+  }));
+}
+
+/**
+ * Who else is in the room, as name keys — so an alias is not taken for a person
+ * who is standing there under that very name (December audit, D10).
+ *
+ * Dave becomes Dave Smith BECAUSE a second Dave is joining, and "Dave" then
+ * meant Dave Smith everywhere a name is matched: the newcomer's night went to
+ * him, and with both playing only one of them was stored. An alias is a guess
+ * about who a spelling means, and it is wrong when its owner is in the game under
+ * their own name — or when the director has said so (`distinctFrom`, answered when
+ * the name was added).
+ */
+export type OtherNames = ReadonlySet<string>;
+
+export function othersIn(
+  players: readonly { name: string; distinctFrom?: readonly string[] | null }[],
+): OtherNames {
+  return new Set(players.flatMap(p => [p.name, ...(p.distinctFrom ?? [])]).map(n => nameKey(n)));
+}
+
+/** Results for one game under every name they answer to; a real name beats an alias. */
+function byRecordedName<T>(
+  leaguePlayers: readonly LeaguePlayerResults[] | null | undefined,
+  gameId: string | null | undefined,
+  others: OtherNames | undefined,
+  read: (hit: NonNullable<LeaguePlayerResults['tournamentResults']>[number]) => T | undefined,
+): Map<string, T> {
+  const out = new Map<string, T>();
+  if (!gameId) return out;
+  const hits = (leaguePlayers ?? []).flatMap(lp => {
     const hit = (lp.tournamentResults ?? []).find(r => String(r.tournamentId) === gameId);
-    if (hit) for (const key of nameKeysOf(lp)) out.set(key, {
-      knockouts: num(hit.playersEliminatedCount),
-      rebuys: num(hit.rebuys),
-      reEntries: num(hit.reEntries),
-    });
+    const value = hit && read(hit);
+    return value === undefined ? [] : [{ lp, value: value as T }];
+  });
+  for (const { lp, value } of hits) {
+    if (others?.has(nameKey(lp.name))) continue; // here in person: their aliases are not them
+    for (const key of nameKeysOf(lp)) out.set(key, value);
   }
+  for (const { lp, value } of hits) out.set(nameKey(lp.name), value);
   return out;
 }
 
@@ -126,10 +162,20 @@ export function samePerson(
 }
 
 /** The league player a name belongs to, the way the standings merge them. */
-export function findPlayerByName<P extends { name?: string | null; aliases?: readonly (string | null | undefined)[] | null }>(players: readonly P[], name: string): P | undefined {
+export function findPlayerByName<P extends { name?: string | null; aliases?: readonly (string | null | undefined)[] | null }>(players: readonly P[], name: string, others?: OtherNames): P | undefined {
   const key = nameKey(name);
   // The name first: a former spelling only decides when nobody is called it now.
-  return players.find(p => nameKey(p.name) === key) ?? players.find(p => answersTo(p as any, name));
+  return players.find(p => nameKey(p.name) === key) ?? players.find(p => answersTo(p as any, name) && !others?.has(nameKey(p.name)));
+}
+
+/** The league player a name used to belong to — null when somebody is called it now. */
+export function aliasOwner(
+  players: readonly { name?: string | null; aliases?: readonly (string | null | undefined)[] | null }[] | null | undefined,
+  name: string,
+): string | undefined {
+  const list = players ?? [];
+  if (list.some(p => nameKey(p.name) === nameKey(name))) return undefined;
+  return list.find(p => answersTo(p, name))?.name ?? undefined;
 }
 
 /**
@@ -148,8 +194,9 @@ export function alreadyRecorded(
   name: string,
   tournamentId: string | number,
   extraIds: readonly (string | number)[] = [],
+  others?: OtherNames,
 ): boolean {
-  const ids = new Set([...playerIdsForName(playerDocs, name), ...extraIds.map(String)]);
+  const ids = new Set([...playerIdsForName(playerDocs, name, others), ...extraIds.map(String)]);
   return results.some(r => ids.has(String(r.leaguePlayerId)) && String(r.tournamentId) === String(tournamentId));
 }
 
@@ -166,9 +213,12 @@ export function alreadyRecorded(
 export function playerIdsForName(
   playerDocs: readonly { id: string | number; name?: string | null; aliases?: readonly (string | null | undefined)[] | null }[],
   name: string,
+  others?: OtherNames,
 ): string[] {
   const key = nameKey(name);
-  return playerDocs.filter(p => nameKey(p.name) === key || answersTo(p, name)).map(p => String(p.id));
+  return playerDocs
+    .filter(p => nameKey(p.name) === key || (answersTo(p, name) && !others?.has(nameKey(p.name))))
+    .map(p => String(p.id));
 }
 
 /** The results to delete when this person's result for this game is withdrawn. */
@@ -177,8 +227,9 @@ export function resultsToWithdraw<R extends { leaguePlayerId?: string | number |
   results: readonly R[],
   name: string,
   tournamentId: string | number,
+  others?: OtherNames,
 ): R[] {
-  const ids = new Set(playerIdsForName(playerDocs, name));
+  const ids = new Set(playerIdsForName(playerDocs, name, others));
   return results.filter(r => ids.has(String(r.leaguePlayerId)) && String(r.tournamentId) === String(tournamentId));
 }
 
@@ -186,18 +237,81 @@ export function resultsToWithdraw<R extends { leaguePlayerId?: string | number |
 export function recordedForGame(
   leaguePlayers: readonly LeaguePlayerResults[] | null | undefined,
   gameId: string | null | undefined,
+  others?: OtherNames,
 ): Map<string, number> {
-  const out = new Map<string, number>();
-  if (!gameId) return out;
-  for (const lp of leaguePlayers ?? []) {
-    const hit = (lp.tournamentResults ?? []).find(r => String(r.tournamentId) === gameId);
-    // Under every name the player answers to, so a roster still carrying a
-    // spelling they were renamed from finds the result (see nameKeysOf).
-    if (hit && typeof hit.position === 'number' && hit.position > 0) {
-      for (const key of nameKeysOf(lp)) out.set(key, hit.position);
-    }
+  // Under every name the player answers to, so a roster still carrying a
+  // spelling they were renamed from finds the result (see nameKeysOf).
+  return byRecordedName(leaguePlayers, gameId, others, hit =>
+    (typeof hit.position === 'number' && hit.position > 0 ? hit.position : undefined));
+}
+
+/**
+ * Results whose MONEY no longer matches the night (December audit, D7 and D31).
+ *
+ * The recorder corrected a place and the counts and never the money, so a missed
+ * rebuy added in the results editor moved the winner from £24 to £36 on the night
+ * and left £24 in the league. These are patched in place — `prizeMoney` alone —
+ * rather than withdrawn and recorded again, which would rescore them.
+ *
+ * A stored figure that is not a number is unknown, not 0. `skip` is this tab's
+ * own withdrawals (the snapshot still shows a result it has just deleted), and
+ * `sent` what it has already patched, for the same lag.
+ */
+export function moneyDue<
+  P extends RecorderPlayer & { prizeMoney?: number | null },
+  R extends { id?: string | number; leaguePlayerId?: string | number | null; tournamentId?: string | number | null; prizeMoney?: number | null },
+>(input: {
+  players: readonly P[];
+  playerDocs: readonly { id: string | number; name?: string | null; aliases?: readonly (string | null | undefined)[] | null }[];
+  results: readonly R[];
+  gameId: string | null | undefined;
+  skip: (playerId: string) => boolean;
+  sent: ReadonlyMap<string, number>;
+}): { player: P; resultId: string; prizeMoney: number }[] {
+  const { players, playerDocs, results, gameId, skip, sent } = input;
+  if (!gameId) return [];
+  const others = othersIn(players);
+  return players.flatMap(player => {
+    if (!(Number(player.position) > 0) || skip(player.id)) return [];
+    const prizeMoney = player.prizeMoney || 0;
+    return resultsToWithdraw(playerDocs, results, player.name, gameId, others)
+      .filter(r => r.id != null && typeof r.prizeMoney === 'number' && r.prizeMoney !== prizeMoney
+        && sent.get(String(r.id)) !== prizeMoney)
+      .map(r => ({ player, resultId: String(r.id), prizeMoney }));
+  });
+}
+
+/** Longer than any one night, shorter than any gap between two. */
+const A_NIGHT_MS = 18 * 60 * 60 * 1000;
+
+/**
+ * When this game was PLAYED, if that was not tonight — or null for "now"
+ * (December audit, D8).
+ *
+ * Correcting an old night withdraws and re-records its results, and they were
+ * dated today: streaks, movement arrows, the player card and the order of the
+ * season's games all followed. The night is the earliest of what the league holds
+ * for the game, the first bust-out in its Summary, and what this tab saw before it
+ * withdrew anything.
+ */
+export function playedAtFor(input: {
+  results: readonly { tournamentId?: string | number | null; tournamentDate?: unknown; date?: unknown; createdAt?: unknown }[] | null | undefined;
+  gameId: string | null | undefined;
+  nightLog?: readonly { kind: string; at: number }[] | null;
+  remembered?: number | null;
+  now: number;
+}): number | null {
+  const times: number[] = [];
+  for (const r of input.results ?? []) {
+    if (String(r.tournamentId) !== String(input.gameId)) continue;
+    const t = resultTime({ tournamentDate: r.tournamentDate, date: r.date ?? r.createdAt });
+    if (t !== null) times.push(t);
   }
-  return out;
+  for (const e of input.nightLog ?? []) if (e.kind === 'bust') times.push(e.at);
+  if (input.remembered) times.push(input.remembered);
+  if (times.length === 0) return null;
+  const earliest = Math.min(...times);
+  return input.now - earliest > A_NIGHT_MS ? earliest : null;
 }
 
 /** The position recorded for this player tonight, or null for none. */

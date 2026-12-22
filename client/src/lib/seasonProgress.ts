@@ -39,6 +39,21 @@ export function resultTime(r: { date?: unknown; tournamentDate?: unknown } | nul
 }
 
 /**
+ * Which season becomes current when the current one is deleted: the newest that
+ * has not ended, else the newest, else none.
+ */
+export function nextCurrentSeason(
+  seasons: readonly { id: string | number; status?: string; startDate?: string | null }[],
+  deletedId: string,
+): string | null {
+  const left = seasons
+    .filter(s => String(s.id) !== String(deletedId))
+    .sort((a, b) => (Date.parse(b.startDate ?? '') || 0) - (Date.parse(a.startDate ?? '') || 0));
+  const next = left.find(s => s.status !== 'completed') ?? left[0];
+  return next ? String(next.id) : null;
+}
+
+/**
  * Which game a league result belongs to — the ONE answer, for the season bar,
  * "N of M played", attendance and every player's Games column.
  *

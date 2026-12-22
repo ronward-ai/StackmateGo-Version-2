@@ -49,12 +49,16 @@ export default function BustOutDialog({
   const lastStanding = candidates.length === 0;
   const blocked = !lastStanding && !hitmanId;
 
+  // The screens clear the player as they close it, and the closing animation then
+  // read "Finish Tournament — undefined" for a moment (December audit, D20).
+  if (!player) return null;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[420px]">
         <DialogHeader>
           <DialogTitle>
-            {lastStanding ? `Finish Tournament — ${player?.name}` : `Bust Out — ${player?.name}`}
+            {lastStanding ? `Finish Tournament — ${player.name}` : `Bust Out — ${player.name}`}
           </DialogTitle>
           <DialogDescription>
             {lastStanding

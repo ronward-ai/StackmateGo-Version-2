@@ -1,7 +1,7 @@
 import { stableStringify } from '@/lib/stableJson';
 import ChipSetEditor from '@/components/ChipSetEditor';
 import React, { useState, useEffect } from 'react';
-import { DEFAULT_CURRENCY } from '@/lib/currency';
+import { CURRENCIES, DEFAULT_CURRENCY } from '@/lib/currency';
 import { calculatePrizePool, payoutAmount } from '@/lib/prizePool';
 import { limitLabel, periodLabel } from '@/lib/entryLimits';
 import { ordinal } from '@/lib/ordinal';
@@ -273,12 +273,7 @@ export default function BuyInSection({ tournament, templateActions }: BuyInSecti
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="max-h-60">
-                {[
-                  ['$','USD'],['€','EUR'],['£','GBP'],['¥','JPY'],
-                  ['C$','CAD'],['A$','AUD'],['₹','INR'],['R$','BRL'],
-                  ['₽','RUB'],['₺','TRY'],['R','ZAR'],['CHF','CHF'],
-                  ['kr','SEK'],['zł','PLN'],['₴','UAH'],['₪','ILS'],
-                ].map(([sym, code]) => (
+                {CURRENCIES.map(([sym, code]) => (
                   <SelectItem key={`${sym}-${code}`} value={sym}>{sym} {code}</SelectItem>
                 ))}
               </SelectContent>

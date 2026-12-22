@@ -189,3 +189,20 @@ export function leagueSwitchLockReason(
   const name = leagueName ? leagueName : 'this league';
   return `Tonight's game is recording results into ${name}, so the league can't be switched until it finishes.`;
 }
+
+/**
+ * The league to put back when Manage League closes: tonight's game's own, when
+ * another is selected (December audit, D9). Null when nothing needs doing — no game
+ * under way, not a league game, the right league already, or a league the account
+ * no longer has.
+ */
+export function leagueToReturnTo<L extends { id: string | number; name?: string }>(
+  state: { players?: PlacedPlayer[]; settings?: any; details?: any } | null | undefined,
+  selectedLeagueId: string | number | null | undefined,
+  leagues: readonly L[] | null | undefined,
+): L | null {
+  const own = state?.settings?.leagueId;
+  if (!own || !state?.players?.length || !isLeagueGame(state as any) || gameIsOver(state.players)) return null;
+  if (String(own) === String(selectedLeagueId)) return null;
+  return (leagues ?? []).find(l => String(l.id) === String(own)) ?? null;
+}

@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { prizePoolFor } from '@/lib/prizePool';
 import { isLeagueGame } from '@/lib/tournamentMode';
-import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey } from '@/lib/leagueRecorder';
+import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey, othersIn, moneyDue, playedAtFor } from '@/lib/leagueRecorder';
 
 /** How soon the league recorder looks again while something is unsettled. */
 const LEAGUE_FOLLOW_UP_MS = 30_000;
@@ -14,8 +14,9 @@ import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTournament } from '@/hooks/useTournament';
 import { useLeague } from '@/hooks/useLeague';
 import { useSeasons } from '@/hooks/useSeasons';
+import { useSeasonGone } from '@/hooks/useSeasonGone';
 import { useCompletedTournaments } from '@/hooks/useCompletedTournaments';
-import { gameNumberFor, gameSeasonFor } from '@/lib/seasonProgress';
+import { gameNumberFor, gameSeasonFor, isRealSeasonId } from '@/lib/seasonProgress';
 import { eventNameOf } from '@/lib/eventName';
 import { useAuth } from '@/hooks/useAuth';
 import { useLocation } from 'wouter';
@@ -283,8 +284,8 @@ function PokerTimerInner({
   const readOnlyConsole = !mayDrive(control);
 
 
-  const { recordResultByName, removeTournamentResultForPlayer, refileResult, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading } = useLeague();
-  const { currentSeason, seasons, currentSeasonConfirmed, activeSeasonId } = useSeasons({ leagueId: league?.id });
+  const { recordResultByName, removeTournamentResultForPlayer, refileResult, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading } = useLeague();
+  const { currentSeason, seasons, currentSeasonConfirmed, activeSeasonId, knownSeasonIds } = useSeasons({ leagueId: league?.id });
   const currentSeasonRef = useRef(currentSeason);
   useEffect(() => { currentSeasonRef.current = currentSeason; }, [currentSeason]);
   // The season the UI displays — settings.seasonId when set, else currentSeason.
@@ -330,7 +331,16 @@ function PokerTimerInner({
   // info card derives its own through the same `gameNumberFor`; it was passed
   // this one as props and ignored them, so the props went (October audit).
   const _isLeagueMode = isLeagueGame(tournament.state);
-  const _storedSeasonId = tournament.state.settings?.seasonId;
+  // A game still being PLAYED in a season that has been deleted takes the current
+  // one instead, or it goes on recording into nothing (December audit, D6). Not a
+  // finished one: its results went with the season, and must not reappear in another.
+  const _seasonOfGame = tournament.state.settings?.seasonId;
+  const _sameLeague = !tournament.state.settings?.leagueId || String(tournament.state.settings.leagueId) === String(league?.id);
+  const _seasonGone = useSeasonGone(
+    _isLeagueMode && _sameLeague && isRealSeasonId(_seasonOfGame) && !gameIsOver(tournament.state.players) ? String(_seasonOfGame) : null,
+    knownSeasonIds,
+  );
+  const _storedSeasonId = _seasonGone ? undefined : _seasonOfGame;
   // The GAME's season, never a guess — lib/seasonProgress.ts, gameSeasonFor. It
   // fell back to currentSeason whenever the stored one was not in the loaded
   // list, and the season block below then wrote that guess over the game's real
@@ -407,6 +417,10 @@ function PokerTimerInner({
   // returning player, so a result already written can become stale and must
   // be rewritten — see lib/eliminationOrder.ts.
   const processedEliminationsRef = useRef(new Map<string, number>());
+  /** Result id -> the winnings this tab has already corrected it to. */
+  const moneySentRef = useRef(new Map<string, number>());
+  /** The night an old game was played, for results re-recorded into it. */
+  const playedAtRef = useRef<{ gameId: string; at: number } | null>(null);
   // When each claim in it was made — a claim the league does not confirm in
   // time is dropped (lib/leagueRecorder.ts, unconfirmedClaims).
   const claimedAtRef = useRef(new Map<string, number>());
@@ -1266,7 +1280,15 @@ function PokerTimerInner({
         // cleared the old result and the duplicate check then blocked the
         // corrected one: a wrong place, for good.
         const memory = processedEliminationsRef.current;
-        const cloud = recordedForGame(leaguePlayers, gameId);
+        const others = othersIn(players);
+        const cloud = recordedForGame(leaguePlayers, gameId, others);
+        // When this night was played, read before anything below withdraws the
+        // results that say so, and remembered for the passes after it has.
+        const night = playedAtRef.current?.gameId === gameId ? playedAtRef.current?.at : null;
+        const playedAt = playedAtFor({
+          results: leagueResults as any[], gameId, nightLog: tournament.state.nightLog, remembered: night, now: Date.now(),
+        });
+        playedAtRef.current = playedAt && gameId ? { gameId, at: playedAt } : null;
         // A claim the league has not confirmed within the window is not a
         // record (lib/leagueRecorder.ts, unconfirmedClaims): drop it, so the
         // player is recorded again. Reported: the first player out on a patchy
@@ -1280,7 +1302,7 @@ function PokerTimerInner({
         // editor can change without moving a place — KOs, rebuys, re-entries.
         const statsMemory = recordedStatsRef.current;
         const { back, moved, changed } = removalsDue(players, memory, cloud,
-          { memory: statsMemory, cloud: recordedStatsForGame(leaguePlayers, gameId) });
+          { memory: statsMemory, cloud: recordedStatsForGame(leaguePlayers, gameId, others) });
 
         // 0. Renamed in the results editor: the night's result is still filed
         //    under the old name. Withdraw it and forget this tab's claim, so the
@@ -1288,7 +1310,7 @@ function PokerTimerInner({
         for (const { player, formerName } of renamesDue(players, cloud, withdrawnRenamesRef.current, (a, b) => samePerson(leaguePlayers, a, b))) {
           if (!gameId) break;
           try {
-            await withDeadline(removeTournamentResultForPlayer(formerName, gameId), undefined, 'league removal');
+            await withDeadline(removeTournamentResultForPlayer(formerName, gameId, others), undefined, 'league removal');
             withdrawnRenamesRef.current.add(renameKey(player.id, formerName));
             memory.set(player.id, 0);
             statsMemory.delete(player.id);
@@ -1308,7 +1330,7 @@ function PokerTimerInner({
         for (const player of back) {
           if (!gameId) break;
           try {
-            await withDeadline(removeTournamentResultForPlayer(player.name, gameId), undefined, 'league removal');
+            await withDeadline(removeTournamentResultForPlayer(player.name, gameId, others), undefined, 'league removal');
             memory.set(player.id, 0);
           } catch (rebuyError) {
             reportWriteFailure(`${player.name}'s rebuy`, rebuyError);
@@ -1332,7 +1354,7 @@ function PokerTimerInner({
         for (const player of [...moved, ...changed]) {
           if (!gameId) break;
           try {
-            await withDeadline(removeTournamentResultForPlayer(player.name, gameId), undefined, 'league removal');
+            await withDeadline(removeTournamentResultForPlayer(player.name, gameId, others), undefined, 'league removal');
             memory.set(player.id, 0);
             statsMemory.delete(player.id);
           } catch (shiftError) {
@@ -1362,6 +1384,23 @@ function PokerTimerInner({
             await withDeadline(refileResult(String(r.id), String(gameSeasonId)), undefined, 'league re-file');
           } catch (refileError) {
             if (!isDeadlineExceeded(refileError)) reportWriteFailure('a league result\'s season', refileError);
+          }
+        }
+
+        // 2c. The money moved after a result was recorded — a payout changed, or a
+        //     missed rebuy added in the results editor. Corrected in place.
+        for (const m of moneyDue({
+          players, playerDocs: leaguePlayerDocs as any[], results: leagueResults as any[], gameId,
+          skip: id => memory.get(id) === 0, sent: moneySentRef.current,
+        })) {
+          if (cancelled) return;
+          moneySentRef.current.set(m.resultId, m.prizeMoney);
+          try {
+            await withDeadline(setResultMoney(m.resultId, m.prizeMoney), undefined, 'league money');
+          } catch (moneyError) {
+            if (isDeadlineExceeded(moneyError)) continue; // may still land; the snapshot decides
+            moneySentRef.current.delete(m.resultId);
+            reportWriteFailure(`${m.player.name}'s winnings`, moneyError);
           }
         }
 
@@ -1442,6 +1481,8 @@ function PokerTimerInner({
                 // `z` in a points formula: the pool the screen shows, from the
                 // same lib/prizePool.ts — the same figure resultRows scores with.
                 prizePool: prizePoolFor(players, tournament.state.prizeStructure).net,
+                others,
+                playedAt,
               },
             ), undefined, 'league result');
             // Only a result this call WROTE keeps the claim. 'already' found a
@@ -1476,7 +1517,7 @@ function PokerTimerInner({
         // finished game has nothing left to change it. Only while something is
         // still unsettled: a claim the league has not confirmed yet, or a
         // finished player not recorded.
-        const settledCloud = recordedForGame(leaguePlayers, gameId);
+        const settledCloud = recordedForGame(leaguePlayers, gameId, others);
         const unsettled = recordsDue(players, memory, settledCloud, isFinished).length > 0
           || players.some(p => (memory.get(p.id) ?? 0) > 0 && !settledCloud.has(nameKey(p.name)));
         if (unsettled && !cancelled) {
@@ -1516,7 +1557,7 @@ function PokerTimerInner({
       if (followUpTimer) clearTimeout(followUpTimer);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult]);
+  }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult, setResultMoney]);
 
   // How many of tonight's results the league does not hold yet (see the line
   // above the League panel). Worked out in render — this page renders every
@@ -1525,7 +1566,7 @@ function PokerTimerInner({
     if (readOnlyConsole || !isLeagueGame(tournament.state)) return 0;
     const players = tournament.state.players || [];
     const gameId = gameIdOf(tournament.state.details) ?? null;
-    const cloud = recordedForGame(leaguePlayers, gameId);
+    const cloud = recordedForGame(leaguePlayers, gameId, othersIn(players));
     // The same rule the recorder acts on: a claim the league has not confirmed
     // in time does not count as recorded, so the line shows instead of staying
     // silent over a result the league never got.
