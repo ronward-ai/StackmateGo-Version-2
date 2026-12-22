@@ -23,6 +23,13 @@ export const getQueryFn: <T>(options: {
     return await res.json();
   };
 
+/**
+ * `networkMode: 'always'`, both ways. By default react-query PAUSES while the
+ * browser is offline and replays when it returns. Firestore has its own queue,
+ * which keeps writes in order and shows them at once; holding them back here let
+ * each retry of a league result pile up and land together on reconnect, and a
+ * paused read of the director's leagues looked like having none.
+ */
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -31,9 +38,11 @@ export const queryClient = new QueryClient({
       refetchOnWindowFocus: false,
       staleTime: Infinity,
       retry: false,
+      networkMode: 'always',
     },
     mutations: {
       retry: false,
+      networkMode: 'always',
     },
   },
 });

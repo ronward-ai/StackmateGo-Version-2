@@ -1,0 +1,18 @@
+const { chromium } = require('playwright');
+const DB='ai-studio-127bb0ae-6c5c-42d1-a030-fd85760f05b1', P='demo-rehearsal';
+const BASE=`http://127.0.0.1:8181/v1/projects/${P}/databases/${DB}/documents`;
+const enc=v=>v===null||v===undefined?{nullValue:null}:v instanceof Date?{timestampValue:v.toISOString()}:typeof v==='boolean'?{booleanValue:v}:typeof v==='number'?(Number.isInteger(v)?{integerValue:String(v)}:{doubleValue:v}):typeof v==='string'?{stringValue:v}:Array.isArray(v)?{arrayValue:{values:v.map(enc)}}:{mapValue:{fields:Object.fromEntries(Object.entries(v).map(([k,x])=>[k,enc(x)]))}};
+const dec=v=>'nullValue'in v?null:'booleanValue'in v?v.booleanValue:'integerValue'in v?+v.integerValue:'doubleValue'in v?v.doubleValue:'stringValue'in v?v.stringValue:'timestampValue'in v?new Date(v.timestampValue):'arrayValue'in v?(v.arrayValue.values||[]).map(dec):'mapValue'in v?fields(v.mapValue.fields):null;
+const fields=f=>Object.fromEntries(Object.entries(f||{}).map(([k,x])=>[k,dec(x)]));
+const H={Authorization:'Bearer owner','content-type':'application/json'};
+const put=async(c,id,d)=>{const r=await fetch(`${BASE}/${c}/${id}`,{method:'PATCH',headers:H,body:JSON.stringify({fields:enc(d).mapValue.fields})}); if(!r.ok) throw new Error(await r.text());};
+const list=async c=>{let out=[],t='';do{const r=await (await fetch(`${BASE}/${c}?pageSize=300${t?'&pageToken='+t:''}`,{headers:H})).json();out.push(...(r.documents||[]).map(d=>({id:d.name.split('/').pop(),updateTime:d.updateTime,...fields(d.fields)})));t=r.nextPageToken}while(t);return out;};
+const get=async(c,id)=>{const r=await fetch(`${BASE}/${c}/${id}`,{headers:H});if(!r.ok)return null;const d=await r.json();return{id,updateTime:d.updateTime,...fields(d.fields)}};
+const wipe=async()=>{await fetch(`http://127.0.0.1:8181/emulator/v1/projects/${P}/databases/${DB}/documents`,{method:'DELETE',headers:H});await fetch(`http://127.0.0.1:9199/emulator/v1/projects/${P}/accounts`,{method:'DELETE',headers:H});};
+const signUp=async(email,password)=>(await (await fetch('http://127.0.0.1:9199/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fake',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email,password,returnSecureToken:true})})).json()).localId;
+const device=async(b,name,w,h,errs)=>{const ctx=await b.newContext({viewport:{width:w,height:h},colorScheme:'dark'});
+ await ctx.route(/fonts\.(googleapis|gstatic)/,r=>r.abort());
+ await ctx.route(/https:\/\/firestore\.googleapis\.com/,async r=>{const q=r.request();try{const x=await fetch(q.url().replace('https://firestore.googleapis.com','http://127.0.0.1:8181'),{method:q.method(),headers:{'content-type':'application/json',...(q.headers().authorization?{authorization:q.headers().authorization}:{})},body:q.postData()||undefined});await r.fulfill({status:x.status,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:await x.text()});}catch(e){await r.abort()}});
+ const p=await ctx.newPage();p.setDefaultTimeout(6000);p.on('pageerror',e=>errs.push(name+' PAGEERROR '+e.message));p.on('console',m=>{if(m.type()==='error'&&!/ERR_FAILED|ERR_INTERNET|Failed to load resource/.test(m.text()))errs.push(name+' '+m.text().slice(0,220))});p.ctx=ctx;p.nm=name;return p;};
+const signIn=async(p,email,pw)=>{await p.goto('http://localhost:5077/');await p.getByRole('button',{name:'Sign In'}).first().click();await p.fill('input[type=email]',email);await p.fill('input[type=password]',pw);await p.locator('form button[type=submit]').click();await p.waitForTimeout(2500);};
+module.exports={chromium,put,list,get,wipe,signUp,device,signIn};

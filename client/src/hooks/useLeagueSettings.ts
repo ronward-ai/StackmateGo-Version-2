@@ -10,6 +10,7 @@ import { query, where, addDoc, deleteDoc, doc, setDoc, serverTimestamp, onSnapsh
 import { sanitizeForFirestore } from '@/lib/utils';
 import { stableStringify } from '@/lib/stableJson';
 import { useSharedSnapshot } from '@/lib/sharedSnapshot';
+import { onceConfirmed } from '@/lib/onceConfirmed';
 import { isRealLeagueId } from '@/lib/seasonProgress';
 
 /** Stable empty reference — required by useSharedSnapshot. */
@@ -268,13 +269,9 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
     (emit, fail) => onSnapshot(
       query(collections.leagueSettings, where('userId', '==', targetOwnerId)),
       { includeMetadataChanges: true },
-      snap => {
-        // Offline, the SDK answers "nothing" from an empty cache. That is not
-        // knowing, not an answer — and treating it as one would let a save go
-        // out over settings nobody has read.
-        if (snap.docs.length === 0 && snap.metadata?.fromCache) return;
-        emit(snap.docs.map(d => ({ id: d.id, ...d.data() })) as any[]);
-      },
+      // Offline, the SDK answers from its cache. That is not knowing, and taking
+      // it for an answer would let a save go out over settings nobody has read.
+      onceConfirmed(snap => emit(snap.docs.map(d => ({ id: d.id, ...d.data() })) as any[])),
       error => { console.error('Failed to load saved settings:', error); fail(error); },
     ),
     EMPTY_SETTINGS_DOCS,
@@ -283,6 +280,8 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
   /** The account's saved settings have actually been read. */
   const settingsKnown = !settingsLoading && !settingsError;
   const adoptedForRef = useRef<string | null>(null);
+  /** The league whose saved scheme is on screen, not a cached or default one. */
+  const [readyFor, setReadyFor] = useState<string | null>(null);
 
   // Scope to this league when leagueId is provided. Legacy docs with no leagueId
   // are only used as a fallback when no league-scoped docs exist.
@@ -307,6 +306,7 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
         setSettings(prev => (stableStringify(prev) === stableStringify(incoming) ? prev : incoming));
       }
       adoptedForRef.current = storageKey;
+      setReadyFor(storageKey);
     } catch (error) {
       console.error('Error processing settings snapshot:', error);
     }
@@ -542,6 +542,8 @@ export function useLeagueSettings(overrideOwnerId?: string, leagueId?: string | 
   }, [settings.pointsSystem, updatePointsSystem]);
 
   return {
+    /** Score with it: the director's own scheme has been read, or cannot be. */
+    isReady: isParticipantRead || !!settingsError || readyFor === storageKey,
     settings,
     savedSettings,
     calculatePoints,

@@ -1,3 +1,4 @@
+import { claimAfterFailure } from './leagueRecorder';
 import { describe, it, expect } from 'vitest';
 import { recordedForGame, recordedPosition, removalsDue, recordsDue, nameKey, findPlayerByName, alreadyRecorded, renamesDue, renameKey, othersIn } from './leagueRecorder';
 
@@ -354,5 +355,16 @@ describe('an alias and somebody here under that very name', () => {
   });
   it('still finds it for an old roster that carries only the old spelling', () => {
     expect(recordedForGame([smith], 'g', othersIn([{ name: 'Dave' }])).get('dave')).toBe(3);
+  });
+});
+
+describe('claimAfterFailure', () => {
+  it('a write that is only late forgets the claim, so the queued copy is what counts', () => {
+    expect(claimAfterFailure(0, true)).toBeUndefined();
+    expect(claimAfterFailure(5, true)).toBeUndefined();
+  });
+  it('a real failure goes back to what was remembered, tombstone included', () => {
+    expect(claimAfterFailure(0, false)).toBe(0);
+    expect(claimAfterFailure(undefined, false)).toBeUndefined();
   });
 });

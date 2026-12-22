@@ -652,3 +652,19 @@ export function unconfirmedClaims(input: {
   }
   return out;
 }
+
+/**
+ * What this tab should remember about a player whose result did not land.
+ *
+ * Normally what it remembered before. But a write that only missed its DEADLINE is
+ * still queued, and Firestore already shows it locally. Going back to a tombstone
+ * (0, "this tab removed the old one, so ignore any copy you see") then told the
+ * next pass to write ANOTHER, past the duplicate check, every eight seconds until
+ * the network returned. A rebought player who busted again on a dead connection
+ * was recorded twice for one night and scored twice (found by a rehearsal against
+ * the emulator, 22 December). Forgetting instead lets the league answer: its local
+ * copy counts while it is on its way, and if it is lost the player is recorded again.
+ */
+export function claimAfterFailure(previousClaim: number | undefined, stillQueued: boolean): number | undefined {
+  return stillQueued ? undefined : previousClaim;
+}

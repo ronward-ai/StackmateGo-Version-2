@@ -113,7 +113,11 @@ export function useAuth() {
     // here. The pin names the game the console is on in every ordinary case, and
     // where it does not, this simply does nothing — today's behaviour exactly.
     try {
-      const pinned = localStorage.getItem('activeDirectorTournamentId');
+      // The game this tab is running, then the pin. The pin alone missed the
+      // ordinary case: reloading `/?home=1`, where a new game starts, clears it, so
+      // the next director found the game read-only (rehearsal, 22 December).
+      const { heldGame } = await import('./useReleaseControlOnLeave');
+      const pinned = heldGame() ?? localStorage.getItem('activeDirectorTournamentId');
       if (pinned) {
         const [{ releaseLiveGameControl }, { getConsoleId }] = await Promise.all([
           import('@/lib/liveGameWrite'),

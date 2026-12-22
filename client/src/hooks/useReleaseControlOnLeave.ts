@@ -9,6 +9,8 @@ import { releaseLiveGameControl } from '@/lib/liveGameWrite';
  */
 let lastHeld: string | null = null;
 export function forgetHeldGame(): void { lastHeld = null; }
+/** For sign-out, which hands the game back too. */
+export function heldGame(): string | null { return lastHeld; }
 
 /**
  * Hand back the game this device has moved OFF.

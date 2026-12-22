@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { prizePoolFor } from '@/lib/prizePool';
 import { isLeagueGame } from '@/lib/tournamentMode';
-import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey, othersIn, moneyDue, playedAtFor } from '@/lib/leagueRecorder';
+import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey, othersIn, moneyDue, playedAtFor, claimAfterFailure } from '@/lib/leagueRecorder';
 
 /** How soon the league recorder looks again while something is unsettled. */
 const LEAGUE_FOLLOW_UP_MS = 30_000;
@@ -284,7 +284,7 @@ function PokerTimerInner({
   const readOnlyConsole = !mayDrive(control);
 
 
-  const { recordResultByName, removeTournamentResultForPlayer, refileResult, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading } = useLeague();
+  const { recordResultByName, removeTournamentResultForPlayer, refileResult, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading, scoringReady } = useLeague();
   const { currentSeason, seasons, currentSeasonConfirmed, activeSeasonId, knownSeasonIds } = useSeasons({ leagueId: league?.id });
   const currentSeasonRef = useRef(currentSeason);
   useEffect(() => { currentSeasonRef.current = currentSeason; }, [currentSeason]);
@@ -1251,6 +1251,13 @@ function PokerTimerInner({
           return;
         }
 
+        // Nor score before the league's own points system has been read: a result
+        // keeps the points it is recorded with, and the defaults are not them.
+        if (!scoringReady) {
+          recorderStatusRef.current = 'waiting for the points system';
+          return;
+        }
+
         // Only ever into the league this GAME belongs to (October audit, H5).
         // Switching the selected league mid-game used to send every later
         // bust-out into the other league. Manage League no longer offers the
@@ -1497,9 +1504,11 @@ function PokerTimerInner({
             }
           } catch (playerError) {
             console.error('Error recording individual player to league:', player.name, playerError);
-            // Released to what it was, so the next pass retries it.
-            if (previousClaim === undefined) memory.delete(player.id);
-            else memory.set(player.id, previousClaim);
+            // Released, so the next pass retries it — see claimAfterFailure for
+            // why "to what it was" is wrong for a write that is merely late.
+            const claim = claimAfterFailure(previousClaim, isDeadlineExceeded(playerError));
+            if (claim === undefined) memory.delete(player.id);
+            else memory.set(player.id, claim);
             claimedAt.delete(player.id);
             // Not landed yet is not failed: the waiting line on the League
             // panel says so, rather than a red toast every eight seconds.
@@ -1557,7 +1566,7 @@ function PokerTimerInner({
       if (followUpTimer) clearTimeout(followUpTimer);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult, setResultMoney]);
+  }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult, setResultMoney, scoringReady]);
 
   // How many of tonight's results the league does not hold yet (see the line
   // above the League panel). Worked out in render — this page renders every
@@ -1636,7 +1645,9 @@ function PokerTimerInner({
     if (leagueId && tournament.state.details?.type === 'database') {
       switchLeague(String(leagueId));
     }
-  }, [tournament.state.settings?.leagueId, tournament.state.details?.type, switchLeague]); // eslint-disable-line react-hooks/exhaustive-deps
+  // And again when the leagues themselves arrive or change, which on a bad
+  // connection is after the game: whatever was selected meanwhile was a guess.
+  }, [tournament.state.settings?.leagueId, tournament.state.details?.type, switchLeague, (userLeagues ?? []).map((l: any) => l.id).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear any old test data flag
   useEffect(() => {

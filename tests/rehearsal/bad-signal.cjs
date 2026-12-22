@@ -1,0 +1,57 @@
+const X=require('./lib.cjs'),{seed,names}=require('./seed.cjs');const O=require('os').tmpdir()+'/';
+let fails=0;const ok=(c,m,x='')=>{if(!c)fails++;console.log((c?'  ok   ':'  FAIL ')+m,c?'':JSON.stringify(x).slice(0,600))};
+(async()=>{const s=await seed();const b=await X.chromium.launch();const errs=[];const lap=await X.device(b,'laptop',1280,900,errs);
+ const cleanup=async c=>{console.log('\nFAILS',fails,'\nCONSOLE',[...new Set(errs)].slice(0,12));await b.close();process.exit(c)};
+ try{
+ const open=p=>p.locator('[role=alertdialog][data-state=open],[role=dialog][data-state=open]');
+ const txt=async p=>(await p.locator('body').innerText()).replace(/\n+/g,'|');
+ const log=[];
+ const dialogs=async(p,want={})=>{for(let i=0;i<7;i++){await p.waitForTimeout(260);const d=open(p);if(!await d.count())return;const t=(await d.first().innerText()).replace(/\n+/g,' | ');const bs=(await d.first().locator('button').allInnerTexts()).filter(Boolean);const pick=want.rebuy&&bs.find(x=>/^Rebuy/.test(x))||bs.find(x=>/they are out/i.test(x))||bs.find(x=>/^(Break Table|Go to final|Random)/i.test(x))||bs.at(-1);if(/^Rebuy/.test(pick))want.rebuy=0;log.push(p.nm+': '+t.slice(0,60)+' -> '+pick.split('\n')[0]);await d.first().locator('button').filter({hasText:pick.split('\n')[0]}).first().click();}log.push('!!! dialogs did not stop')};
+ const bust=async(p,name,by,rebuy=0)=>{await p.locator('tr').filter({has:p.getByText(name,{exact:true})}).last().getByRole('button',{name:/^KO/}).click();const d=open(p).first();await d.waitFor();await d.locator('[role=option]').filter({hasText:by}).first().click();await d.getByRole('button',{name:/Confirm KO|Finish/}).click();await dialogs(p,{rebuy});};
+ const game=async()=>(await X.list('activeTournaments')).sort((a,c)=>a.updateTime<c.updateTime?1:-1)[0];
+ const results=async id=>(await X.list('tournamentResults')).filter(r=>r.tournamentId===id);
+ const settle=async(f,ms=9000)=>{const t=Date.now();let v;do{v=await f();if(v)return v;await new Promise(r=>setTimeout(r,250))}while(Date.now()-t<ms);return v};
+ console.log('1. Laptop signs in, league mode');
+ await X.signIn(lap,'td@example.com','secret123');await lap.getByRole('button',{name:/^League$/}).first().click();
+ const sid=s.uid+'_leagueA';const st=await settle(()=>X.get('leagueSettings',sid));
+ st.settings.pointsSystem={...st.settings.pointsSystem,type:'linear',formula:{type:'linear',baseMultiplier:77,winnerMultiplier:1}};const {id,updateTime,...raw}=st;await X.put('leagueSettings',sid,raw);await lap.waitForTimeout(800);
+ await lap.getByRole('button',{name:/Next Game/}).click();await lap.waitForTimeout(500);const ng=await open(lap).innerText();ok(/Start Game 12/.test(ng),'Next Game offers game 12',ng);await open(lap).getByRole('button',{name:/Start Game 12/}).click();await lap.waitForTimeout(1500);if(await open(lap).count())await dialogs(lap);
+ for(const n of names){await lap.fill('input[placeholder="Enter player name..."]',n);await lap.keyboard.press('Enter');await lap.waitForTimeout(90);}
+ await lap.locator('button:has-text("Seat Players")').first().click();await dialogs(lap);
+ const g=await settle(async()=>{const x=await game();return x&&x.players?.length===14&&x.players.every(p=>p.seated)&&x});ok(!!g,'game saved to the account with 14 seated players',g&&g.players?.length);const G=g.id;
+ ok(g.settings.seasonId==='seasonOD'&&g.settings.leagueId==='leagueA'&&g.isSeasonTournament===true,'filed in the right league and season',g.settings);
+
+ const outs=async()=>{const x=await X.get('activeTournaments',G);return x.players.filter(p=>p.isActive===false).map(p=>p.name)};
+ const waitRes=(n,ms=60000)=>settle(async()=>{const x=await results(G);return x.length===n&&x},ms);
+ let r;
+ await lap.getByRole('tab',{name:'Players'}).click();await lap.locator('.timer-frame button',{hasText:/^Start/}).click();
+ console.log('2. Signal drops on and off through five knock-outs');
+ const off=async(p,v)=>p.ctx.setOffline(v);
+ await bust(lap,'Ned','Amy',1);await off(lap,true);await bust(lap,'Ned','Ben');await lap.waitForTimeout(9000);await off(lap,false);await lap.waitForTimeout(1200);await off(lap,true);await bust(lap,'Lee','Amy',1);await bust(lap,'Lee','Cal');await lap.waitForTimeout(9000);await off(lap,false);
+ r=await waitRes(2);ok(!!r,'2 results, once each',(await results(G)).map(x=>[x.leaguePlayerId,x.position]));ok(await settle(async()=>(await outs()).sort().join()==='Lee,Ned'),'saved game agrees',await outs());ok(await settle(async()=>(await results(G)).map(x=>x.leaguePlayerId).sort().join()==='lp11,lp13',45000),'and they are Lee and Ned',(await results(G)).map(x=>x.leaguePlayerId));
+ console.log('3. Page reloads in an outage, losing the last knock-out');
+ await lap.waitForTimeout(1500);await lap.ctx.route(/127\.0\.0\.1:8181/,x=>x.abort());await off(lap,true);await lap.waitForTimeout(300);await bust(lap,'Kim','Amy');await lap.waitForTimeout(1500);await off(lap,false);await lap.reload();await lap.waitForTimeout(12000);console.log('     during the outage:',(await txt(lap)).slice(0,160));await lap.ctx.unroute(/127\.0\.0\.1:8181/);
+ const rest=lap.getByRole('button',{name:/Restore/});await settle(async()=>await rest.count()>0||(await outs()).includes('Kim'),40000);if(await rest.count()){console.log('     Restore offered and pressed');await rest.first().click();}else console.log('     came back by itself');r=await waitRes(3);ok(!!r&&(await outs()).includes('Kim'),'knock-out restored and recorded',[await outs(),(await results(G)).length]);
+ ok((await X.list('leagues')).length===2&&(await X.list('seasons')).length===2,'no stray leagues or seasons invented',[(await X.list('leagues')).map(x=>x.name),(await X.list('seasons')).map(x=>x.name)]);ok(/Rehearsal League/i.test(await txt(lap)),'the real league is back on screen');
+ console.log('4. Hand over by signing out; the next director signs in on another device');
+ await lap.locator('header button').last().click();await lap.waitForTimeout(400);await lap.screenshot({path:O+'menu.png'});console.log('     menu:',await lap.getByRole('menuitem').allInnerTexts(),(await X.get('activeTournaments',G)).controllingDeviceId);await lap.getByRole('menuitem').last().click();await settle(async()=>(await X.get('activeTournaments',G)).controllingDeviceId===null,9000);console.log('     now at',lap.url(),(await txt(lap)).slice(0,120));ok((await X.get('activeTournaments',G)).controllingDeviceId===null,'control handed back');
+ const pad=await X.device(b,'ipad',820,1180,errs);await X.signIn(pad,'td@example.com','secret123');await pad.waitForTimeout(3000);ok(pad.url().includes(G)&&await pad.getByRole('button',{name:/^KO/}).count()===11,'the game is there, ready to run',[pad.url(),await pad.getByRole('button',{name:/^KO/}).count()]);
+ const c0=(await X.get('activeTournaments',G)).targetEndTime;
+ console.log('5. Change the blinds mid-game');
+ await pad.getByRole('tab',{name:'Levels'}).click();const m=pad.getByLabel('Level 1 minutes');await m.fill('');await pad.waitForTimeout(1300);await m.fill('20');await m.blur();await pad.waitForTimeout(1500);let z=await X.get('activeTournaments',G);ok(z.currentLevel===0&&Math.abs(z.targetEndTime-c0-300000)<1000&&z.isRunning,'level lengthened by 5 minutes, time played kept',[z.currentLevel,z.targetEndTime-c0]);await pad.getByRole('tab',{name:'Players'}).click();
+ for(const [n,by] of [['Jon','Mia'],['Ivy','Mia'],['Hal','Mia'],['Gus','Mia'],['Fay','Mia'],['Eve','Mia'],['Dan','Mia'],['Cal','Mia']])await bust(pad,n,by);
+ r=await waitRes(11);ok(!!r,'11 results',(await results(G)).length);
+ console.log('6. The last three hands are played with no signal');
+ await off(pad,true);await bust(pad,'Ben','Mia',1);await bust(pad,'Ben','Mia');await bust(pad,'Amy','Mia');await pad.waitForTimeout(20000);await off(pad,false);
+ r=await waitRes(14);await pad.waitForTimeout(8000);r=await results(G);
+ const check=(label,pot,rebuys)=>{const pos=r.map(x=>x.position).sort((a,c)=>a-c);ok(r.length===14&&new Set(r.map(x=>x.leaguePlayerId)).size===14&&pos.join()===Array.from({length:14},(_,i)=>i+1).join(),label+': 14 results, places 1 to 14',r.map(x=>[x.leaguePlayerId,x.position]));ok(r.every(x=>x.points===77*(15-x.position)&&x.seasonId==='seasonOD'),label+': points and season right');ok(r.reduce((a,x)=>a+x.prizeMoney,0)===pot,label+': £'+pot+' paid out',r.reduce((a,x)=>a+x.prizeMoney,0));ok(r.reduce((a,x)=>a+x.rebuys,0)===rebuys,label+': '+rebuys+' rebuys',r.reduce((a,x)=>a+x.rebuys,0))};
+ check('finish',170,3);z=await X.get('activeTournaments',G);ok(z.status==='completed'&&z.players.every(p=>p.isActive===false),'saved game finished',z.status);
+ console.log('7. Undo the last hand, and give it to Amy');
+ await pad.getByRole('tab',{name:'Seating'}).click();await pad.getByRole('button',{name:/Undo/}).first().click();await pad.waitForTimeout(500);await pad.screenshot({path:O+'undo.png'});await open(pad).getByText('Amy',{exact:true}).first().click();await pad.waitForTimeout(800);if(await open(pad).count())await pad.keyboard.press('Escape');await pad.getByRole('tab',{name:'Players'}).click();await pad.waitForTimeout(800);ok(await pad.getByRole('button',{name:/^KO/}).count()===2,'two players back in',await pad.getByRole('button',{name:/^KO/}).count());await bust(pad,'Mia','Amy');
+ r=await settle(async()=>{const x=await results(G);const a=x.find(q=>q.leaguePlayerId==='lp0');return x.length===14&&a?.position===1&&x},20000)||await results(G);check('corrected',170,3);ok(r.find(x=>x.leaguePlayerId==='lp0')?.position===1&&r.find(x=>x.leaguePlayerId==='lp12')?.position===2,'Amy first, Mia second');
+ ok((await X.list('activeTournaments')).length===1,'only one saved game',(await X.list('activeTournaments')).length);ok((await X.get('leagueSettings',sid)).settings.pointsSystem.formula.baseMultiplier===77,'points system intact');
+ const hist=await X.list('completedTournaments');ok(hist.length===1,'one history record',hist.length);await pad.screenshot({path:O+'end3.png',fullPage:true});
+ console.log('\nDIALOGS\n'+log.join('\n'));
+ await cleanup(0);
+ }catch(e){fails++;console.log('CRASH',e.stack.split('\n').slice(0,6).join('\n'));await lap.screenshot({path:O+'crash_lap.png',fullPage:true}).catch(()=>{});for(const [i,c] of b.contexts().entries())await c.pages()[0]?.screenshot({path:O+'crash'+i+'.png'}).catch(()=>{});await cleanup(1)}
+})();

@@ -17,7 +17,7 @@
  * mirrored below line for line because they live inside a page effect and a
  * Firebase hook. If either of those changes shape, change this with it.
  */
-import { unconfirmedClaims, removalsDue, renamesDue, renameKey, recordsDue, recordedForGame, recordedStatsForGame, statsOfPlayer, type RecordedStats, findPlayerByName, alreadyRecorded, resultsToWithdraw, seasonForRecording, misfiledDue, samePerson, othersIn, moneyDue, playedAtFor, type OtherNames } from '@/lib/leagueRecorder';
+import { unconfirmedClaims, removalsDue, renamesDue, renameKey, recordsDue, recordedForGame, recordedStatsForGame, statsOfPlayer, type RecordedStats, findPlayerByName, alreadyRecorded, resultsToWithdraw, seasonForRecording, misfiledDue, samePerson, othersIn, moneyDue, playedAtFor, claimAfterFailure, type OtherNames } from '@/lib/leagueRecorder';
 import { standingsFromDocs } from '@/lib/leagueStandings';
 import { seasonRoster } from '@/lib/playerSeason';
 import { compareStandings, bestFinishOf } from '@/lib/standingsOrder';
@@ -59,6 +59,8 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
   let now = Date.UTC(2026, 9, 1, 20);
   /** When true, the next write "lands" only locally and is then lost — a bad network. */
   let loseNextWrite = false;
+  /** A dead connection: writes are queued and visible locally, and miss their deadline. */
+  let stalled = false;
   let statsMemory = new Map<string, RecordedStats>();
   let withdrawnRenames = new Set<string>();
   let moneySent = new Map<string, number>();
@@ -85,6 +87,9 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
     const costs = { buyIn, rebuys: stats.rebuys, addons: stats.addons, rebuyAmount: stats.rebuyAmount, addonAmount: stats.addonAmount };
     const points = pointsFor(formula, position, totalPlayers, knockouts, buyInOf(costs), investedIn(costs),
       stats.prizePool ?? buyInOf(costs) * totalPlayers);
+    // useLeague writes ONE document per player per game, in the same step taking
+    // away any other this person has for it.
+    for (const old of resultsToWithdraw(playerDocs, results, name, gameId, stats.others)) results.splice(results.indexOf(old), 1);
     results.push({
       id: `r${++seq}`, leaguePlayerId: String(target.id), tournamentId: gameId, seasonId,
       position, totalPlayers, points, knockouts, prizeMoney, buyIn,
@@ -92,7 +97,7 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
       bountyWinnings: stats.bountyWinnings, rebuyAmount: stats.rebuyAmount, addonAmount: stats.addonAmount,
       createdAt: new Date(stats.playedAt ?? now + seq).toISOString(),
     });
-    return 'written' as const;
+    return stalled ? 'late' as const : 'written' as const;
   }
 
   /** useLeague.removeTournamentResultForPlayer, mirrored. */
@@ -136,14 +141,19 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
       const r = results.find(x => x.id === m.resultId); if (r) r.prizeMoney = m.prizeMoney;
     }
     for (const p of recordsDue(players, memory, cloud, isFinished)) {
-      const replacing = memory.get(p.id) === 0;
+      const previousClaim = memory.get(p.id);
+      const replacing = previousClaim === 0;
       memory.set(p.id, p.position);
       claimedAt.set(p.id, now);
       statsMemory.set(p.id, statsOfPlayer(p));
       const outcome = recordResultByName(p.name, p.position, players.length, p.knockouts || 0, p.prizeMoney || 0,
         state.prizeStructure?.buyIn ?? 10, gameId, recordingSeason, replacing,
         { ...recordedStatsFor(p, state.prizeStructure), prizePool: prizePoolFor(players, state.prizeStructure).net, others, playedAt });
-      if (outcome !== 'written') { if (replacing) memory.set(p.id, 0); else memory.delete(p.id); claimedAt.delete(p.id); }
+      if (outcome === 'late') {
+        const claim = claimAfterFailure(previousClaim, true);
+        if (claim === undefined) memory.delete(p.id); else memory.set(p.id, claim);
+        claimedAt.delete(p.id);
+      } else if (outcome !== 'written') { if (replacing) memory.set(p.id, 0); else memory.delete(p.id); claimedAt.delete(p.id); }
     }
   }
 
@@ -170,6 +180,9 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
   /** The next result write is lost after being acknowledged locally (a bad network). */
   function loseNext() { loseNextWrite = true; }
 
+  /** Turn the dead connection on or off. */
+  function stall(on: boolean) { stalled = on; }
+
   /** The standings table for a season, in the order the screen draws it. */
   function table(seasonId: string) {
     return seasonRoster(standings(), seasonId)
@@ -182,5 +195,5 @@ export function createLeague(formula: PointsFormula = { type: 'linear', baseMult
       .sort(compareStandings);
   }
 
-  return { playerDocs, results, standings, sync, forgetTab, table, removeResultForPlayer, recordResultByName, renamePlayer, advance, loseNext, freezeSnapshot, thawSnapshot };
+  return { playerDocs, results, standings, sync, forgetTab, table, removeResultForPlayer, recordResultByName, renamePlayer, advance, loseNext, stall, freezeSnapshot, thawSnapshot };
 }

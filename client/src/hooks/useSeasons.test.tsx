@@ -10,6 +10,7 @@ import { renderHook, act } from '@testing-library/react';
  */
 const h = vi.hoisted(() => ({
   setDoc: vi.fn(() => Promise.resolve()),
+  auth: { isAuthenticated: true, isAnonymous: false },
   onSnapshot: vi.fn(),
   updateDoc: vi.fn((..._a: unknown[]) => Promise.resolve()),
   fromServer: vi.fn(async (..._a: unknown[]): Promise<{ exists: () => boolean }> => ({ exists: () => true })),
@@ -26,7 +27,7 @@ vi.mock('firebase/firestore', () => ({
   where: h.where, setDoc: h.setDoc, onSnapshot: h.onSnapshot,
 }));
 vi.mock('./useLeagueSettings', () => ({ useLeagueSettings: () => ({ settings: null }) }));
-vi.mock('./useAuth', () => ({ useAuth: () => ({ isAuthenticated: true }) }));
+vi.mock('./useAuth', () => ({ useAuth: () => h.auth }));
 vi.mock('@tanstack/react-query', () => ({
   useQueryClient: () => ({ invalidateQueries: vi.fn() }),
   useMutation: () => ({ mutateAsync: vi.fn(), isPending: false }),
@@ -40,7 +41,8 @@ const listened = () => h.onSnapshot.mock.calls.map(([ref]: any[]) => ref.path ??
 beforeEach(() => {
   h.setDoc.mockClear();
   h.where.mockClear();
-  h.onSnapshot.mockReset().mockImplementation((ref: any, next: (s: any) => void) => {
+  h.onSnapshot.mockReset().mockImplementation((ref: any, ...rest: any[]) => {
+    const next = rest.find(a => typeof a === 'function') as (s: any) => void;
     // A query answers with no documents; a document answers "does not exist".
     next(ref.clauses ? { docs: [] } : { exists: () => false, data: () => undefined });
     return () => {};
@@ -69,7 +71,8 @@ describe('seasons deleted, and seasons sharing a name', () => {
   const season = (id: string, over: any = {}) => ({ id, name: 'Season 1', startDate: '2026-01-01', status: 'active', ...over });
   const serve = (league: string, activeSeasonId: string, seasons: any[]) => {
     h.updateDoc.mockClear();
-    h.onSnapshot.mockImplementation((ref: any, next: (s: any) => void) => {
+    h.onSnapshot.mockImplementation((ref: any, ...rest: any[]) => {
+    const next = rest.find(a => typeof a === 'function') as (s: any) => void;
       if (ref.path === `leagues/${league}`) next({ exists: () => true, data: () => ({ activeSeasonId }) });
       else next({ docs: seasons.map(s => ({ id: s.id, data: () => s })) });
       return () => {};
@@ -101,4 +104,26 @@ describe('seasons deleted, and seasons sharing a name', () => {
     await act(async () => {});
     expect(h.updateDoc.mock.calls.map(c => c[1])).toEqual([{ activeSeasonId: 's1' }]);
   });
+});
+
+describe('the first season is made only on the server\u2019s word, by the director', () => {
+  const empty = (league: string, metadata: any, auth: any) => {
+    h.setDoc.mockClear();
+    h.auth = auth;
+    h.onSnapshot.mockImplementation((ref: any, ...rest: any[]) => {
+      const next = rest.find(a => typeof a === 'function');
+      next(ref.clauses ? { docs: [], metadata } : { exists: () => false, data: () => undefined });
+      return () => {};
+    });
+    renderHook(() => useSeasons({ leagueId: league }));
+    h.auth = { isAuthenticated: true, isAnonymous: false };
+    return h.setDoc.mock.calls.length;
+  };
+  const director = { isAuthenticated: true, isAnonymous: false };
+  it('not from an empty offline cache', () => { expect(empty('M1', { fromCache: true }, director)).toBe(0); });
+  it('not from a player\u2019s phone, or before the session arrives', () => {
+    expect(empty('M2', { fromCache: false }, { isAuthenticated: true, isAnonymous: true })).toBe(0);
+    expect(empty('M3', { fromCache: false }, { isAuthenticated: false, isAnonymous: false })).toBe(0);
+  });
+  it('but yes for a new league', () => { expect(empty('M4', { fromCache: false }, director)).toBe(1); });
 });

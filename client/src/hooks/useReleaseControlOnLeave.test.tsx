@@ -19,7 +19,7 @@ vi.mock('@/lib/liveGameWrite', () => ({
   get releaseLiveGameControl() { return releaseLiveGameControl; },
 }));
 
-import { useReleaseControlOnLeave, forgetHeldGame } from './useReleaseControlOnLeave';
+import { useReleaseControlOnLeave, forgetHeldGame, heldGame } from './useReleaseControlOnLeave';
 
 type Harness = { id: string | null; signedIn?: boolean };
 
@@ -87,6 +87,14 @@ describe('useReleaseControlOnLeave', () => {
     const { to } = drive({ id: null });
     to({ id: 'game-a' });
     expect(releaseLiveGameControl).not.toHaveBeenCalled();
+  });
+
+  it('says which game the tab is running, for sign-out to hand back', () => {
+    expect(heldGame()).toBeNull();
+    const { to } = drive({ id: 'game-a' });
+    expect(heldGame()).toBe('game-a');
+    to({ id: null });
+    expect(heldGame()).toBeNull();
   });
 
   // The director route is keyed on the id, so A to B is an unmount and a mount.

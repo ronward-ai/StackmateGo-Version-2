@@ -627,3 +627,22 @@ describe('correcting a night, and names that used to be somebody else', () => {
     expect(of(league, 'g2', 'Dave')).toHaveLength(1);
   });
 });
+
+// Found by a rehearsal against the emulator, the night before a league game.
+describe('a dead connection', () => {
+  it('a rebought player who busts again is recorded once, however long it lasts', () => {
+    const league = createLeague();
+    const n = night(league, 'g1', 'spring', ['Amy', 'Bob', 'Cat', 'Dan'], { buyIn: 10, allowRebuys: true, rebuyAmount: 10, manualPayouts: [] });
+    n.bust('Dan', 'Amy');
+    n.rebuy('Dan');
+    league.stall(true);
+    n.bust('Dan', 'Amy');
+    for (let i = 0; i < 5; i++) n.sync();
+    league.stall(false);
+    n.sync();
+    expect(league.results.filter(r => r.tournamentId === 'g1')).toHaveLength(1);
+    n.bust('Cat', 'Amy'); n.bust('Bob', 'Amy');
+    n.done();
+    expectCleanGame(league, 'g1', 4);
+  });
+});

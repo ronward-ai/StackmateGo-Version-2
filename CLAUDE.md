@@ -409,6 +409,28 @@ Mutants on the window, the confirmation check, the tombstone, the expiry and the
 count as off, the safe default an error already had). Go Live and New Season both use it; `isPro` stays for
 rendering only. **Never gate a press on `isPro`.**
 
+### On a bad connection, "not known" is never "none"
+
+Found by `tests/rehearsal` the night before a league game; all of it was in every earlier build.
+
+- **react-query must run `networkMode: 'always'`** (`lib/queryClient.ts`). By default it PAUSES while the browser is
+  offline and replays on return. Firestore has its own ordered queue, so each 8-second retry of a league result piled
+  up instead and they landed together: a player recorded, and scored, twice for one night.
+- **One result document per player per game**: `resultDocId(gameId, leaguePlayerId)`, written in a batch that also
+  deletes any other this person has for the game. A retry overwrites. **Never `addDoc` a league result.**
+- **`lib/onceConfirmed.ts`** holds a listener's answers until the SERVER has given one. After a reload the cache is
+  empty or holds only this device's own writes, and the app took that for the truth. League players, results, seasons
+  and league settings all use it, with `includeMetadataChanges`.
+- **The director's leagues are read from the server and retried until it answers**; until then `isLoading`. An empty
+  cache read as "no league" created FIVE "Main League"s in one outage, the console sat on one, and nothing recorded.
+  The first league is created once per account per page (`creatingFirstLeague`), not once per component.
+- **Nothing is scored until the league's own points system is read** (`scoringReady`): a result keeps its points.
+- A write that only missed its deadline is still QUEUED, so the claim is forgotten, not put back to a tombstone
+  (`claimAfterFailure`). Reads in the recorder's path are bounded (`soon`), and an attempt the recorder has given up
+  on never writes. Sign-out releases the game the TAB holds (`heldGame()`), since `/?home=1` clears the pin.
+
+A stray "Main League" or a doubled result from an earlier night is not cleaned up.
+
 ### A game's season is never replaced by a guess
 
 Reported the night after the fixes above: several regulars' results for a game were missing from the
@@ -5193,6 +5215,15 @@ the season panel, the header line and the standings, read at each step: the extr
 "beyond the 2 scheduled", the header clamped, "2 of 2 played", an ended season taking no game, and the
 next season defaulting to Game 1. Four mutants caught: an ended season still open, "Game 3 of 2" in the
 dialog, an unclamped header, and Next Game defaulting to the ended season.
+
+## The rehearsal: a whole night on the real app
+
+`bash tests/rehearsal/run.sh` builds the real app in a throwaway copy, points it at the Firestore and Auth
+emulators with the real rules, and plays two league nights in Chromium: a laptop, an iPad and a player's phone.
+`night` is an ordinary one with a takeover and an outage; `bad-signal` drops the connection repeatedly, reloads in
+an outage, hands over by signing out, finishes offline and corrects the winner. Both then check the database: one
+result each, places, points, money, season. About five minutes. **Run it before any push that touches saving,
+the recorder or control**: 1,900 unit tests passed over every fault above.
 
 ## Attack tests: one attacker at a time, every move must fail
 

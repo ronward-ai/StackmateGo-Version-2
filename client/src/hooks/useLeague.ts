@@ -1,5 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { standingsFromDocs } from '@/lib/leagueStandings';
+import { onceConfirmed } from '@/lib/onceConfirmed';
+import { DeadlineExceeded, WRITE_DEADLINE_MS } from '@/lib/deadline';
 import { nameKey, findPlayerByName, alreadyRecorded, playerIdsForName, resultsToWithdraw, type OtherNames } from '@/lib/leagueRecorder';
 import { buyInOf, investedIn } from '@/lib/resultStats';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -7,7 +9,7 @@ import { useLeagueSettings } from '@/hooks/useLeagueSettings';
 import { useAuth } from '@/hooks/useAuth';
 import { lastSignedInUid, readScoped, writeScoped } from '@/lib/scopedStorage';
 import { db, collections } from '@/lib/firebase';
-import { query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, onSnapshot, arrayUnion } from 'firebase/firestore';
+import { query, where, getDocs, getDocsFromServer, setDoc, writeBatch, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, onSnapshot, arrayUnion } from 'firebase/firestore';
 import { duplicateResultsOnMerge } from '@/lib/leaguePlayerRename';
 import { PLACEHOLDER_LEAGUE_ID } from '@/lib/seasonProgress';
 import { sanitizeForFirestore } from '@/lib/utils';
@@ -54,6 +56,18 @@ export interface LeaguePlayer {
   tournamentResults: TournamentResult[];
   seasonId?: number | string;
 }
+
+const NO_LEAGUES: any[] = [];
+
+/** Accounts whose first league is being, or has been, created by this page. */
+const creatingFirstLeague = new Set<string>();
+
+/** One result per player per game — see addResultMutation. */
+export const resultDocId = (gameId: string, leaguePlayerId: string) => `${gameId}_${leaguePlayerId}`;
+
+/** A read worth waiting a moment for, and no longer: null when it is late or fails. */
+const soon = <T,>(read: Promise<T>, ms = 3000): Promise<T | null> =>
+  Promise.race([read, new Promise<null>(resolve => setTimeout(() => resolve(null), ms))]).catch(() => null);
 
 // Default league setup - ensures users always have a league to work with
 const DEFAULT_LEAGUE_NAME = 'Main League';
@@ -115,17 +129,26 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
   // Fetch user's leagues — wait for Firebase auth to complete before querying.
   // Anonymous participants must be signed in before Firestore rules allow reads.
   // Skip entirely when a directLeagueId is provided (participant view shortcut).
-  const { data: userLeagues = [], isLoading: leaguesLoading } = useQuery<any[]>({
+  const leaguesEnabled = !!targetOwnerId && isUserAuthenticated && !directLeagueId;
+  const { data: userLeagues = NO_LEAGUES, isSuccess: leaguesKnown } = useQuery<any[]>({
     queryKey: ['leagues', targetOwnerId],
     queryFn: async () => {
       if (!targetOwnerId) return [];
       const q = query(collections.leagues, where('ownerId', '==', targetOwnerId));
-      const snapshot = await getDocs(q);
+      // From the SERVER, and retried until it answers. `getDocs` falls back to the
+      // cache on a bad connection, and an empty cache read as "this director has
+      // no league": five "Main League"s were created in one rehearsed outage, and
+      // the console then sat on one of them and recorded nothing.
+      const snapshot = await getDocsFromServer(q);
       return snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     },
+    retry: true,
+    retryDelay: attempt => Math.min(1000 * 2 ** attempt, 5000),
+    networkMode: 'always',
     staleTime: 30000, // Cache for 30 seconds
-    enabled: !!targetOwnerId && isUserAuthenticated && !directLeagueId
+    enabled: leaguesEnabled,
   });
+  const leaguesLoading = leaguesEnabled && !leaguesKnown;
 
   // When a direct league ID is given (participant view), use it immediately.
   // leaguePlayers/tournamentResults list now needs SOME session (get() stays
@@ -215,7 +238,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
   }, [currentLeagueId]);
 
   // Points calculation uses per-league settings
-  const { calculatePoints: calculatePointsFromSettings } = useLeagueSettings(
+  const { calculatePoints: calculatePointsFromSettings, isReady: scoringReady } = useLeagueSettings(
     overrideOwnerId,
     currentLeagueId ? String(currentLeagueId) : null
   );
@@ -250,17 +273,20 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
     },
     onError: (error) => {
       console.error('❌ Failed to create league:', error);
+      if (user?.id) creatingFirstLeague.delete(user.id);
       setHasAttemptedCreate(false);
     }
   });
 
   // Auto-create league when none exists
   useEffect(() => {
-    if (user && !isAnonymous && !overrideOwnerId && !leaguesLoading && userLeagues.length === 0 && !createLeagueMutation.isPending && !hasAttemptedCreate) {
+    if (user && !isAnonymous && !overrideOwnerId && leaguesKnown && userLeagues.length === 0 && !createLeagueMutation.isPending && !hasAttemptedCreate && !creatingFirstLeague.has(user.id)) {
+      // Once per account, not once per component: nine of them call this hook.
+      creatingFirstLeague.add(user.id);
       setHasAttemptedCreate(true);
       createLeagueMutation.mutate(undefined);
     }
-  }, [user, isAnonymous, overrideOwnerId, leaguesLoading, userLeagues.length, hasAttemptedCreate]);
+  }, [user, isAnonymous, overrideOwnerId, leaguesKnown, userLeagues.length, hasAttemptedCreate]);
 
   const createLeague = useCallback(async (name: string) => {
     await createLeagueMutation.mutateAsync(name);
@@ -284,7 +310,8 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       (currentLeagueId && isUserAuthenticated) ? `leaguePlayers:${currentLeagueId}` : null,
       (emit, fail) => onSnapshot(
         query(collections.leaguePlayers, where('leagueId', '==', String(currentLeagueId))),
-        snap => emit(snap.docs.map(d => ({ id: d.id, ...d.data() }))),
+        { includeMetadataChanges: true },
+        onceConfirmed(snap => emit(snap.docs.map(d => ({ id: d.id, ...d.data() })))),
         error => { console.error('Error fetching league players:', error); fail(error); },
       ),
       EMPTY_DOCS,
@@ -300,7 +327,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         // is all it ever does. `pendingWrite` is how the console says results
         // are still waiting to save (lib/leagueRecorder.ts, pendingLeagueResults).
         { includeMetadataChanges: true },
-        snap => emit(snap.docs.map(d => ({ id: d.id, ...d.data(), pendingWrite: d.metadata.hasPendingWrites }))),
+        onceConfirmed(snap => emit(snap.docs.map(d => ({ id: d.id, ...d.data(), pendingWrite: d.metadata.hasPendingWrites })))),
         error => { console.error('Error fetching tournament results:', error); fail(error); },
       ),
       EMPTY_DOCS,
@@ -345,7 +372,10 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp()
       };
-      const docRef = await addDoc(collections.leaguePlayers, newPlayer);
+      // Not awaited: with no signal it never settles, and the player's result was
+      // then not even queued behind it. Firestore sends the two in order.
+      const docRef = doc(collections.leaguePlayers);
+      setDoc(docRef, newPlayer).catch(err => console.error('Could not save a new league player:', err));
       return { id: docRef.id, ...newPlayer };
     },
     onSuccess: () => {
@@ -375,12 +405,15 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       tournamentName?: string;
       tournamentId?: string;
       seasonId?: string | null; // ← added
+      /** This person's other results for the same game, replaced by this one. */
+      replaces?: string[];
       /** Only for a corrected old night; otherwise the server's own time. */
       createdAt?: Date;
     }) => {
       if (!currentLeagueId) throw new Error('No active league');
+      const { replaces = [], ...fields } = resultData;
       const newResult = sanitizeForFirestore({
-        ...resultData,
+        ...fields,
         leagueId: String(currentLeagueId),
         leaguePlayerId: String(resultData.leaguePlayerId),
         seasonId: resultData.seasonId || null, // ← persisted to Firestore
@@ -397,7 +430,17 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         addonAmount: resultData.addonAmount || 0,
         createdAt: resultData.createdAt ?? serverTimestamp()
       });
-      const docRef = await addDoc(collections.tournamentResults, newResult);
+      // ONE document per player per game, by its id. Results had a random id each,
+      // so a retry on a bad connection wrote another, and the player scored twice
+      // for one night. Now a retry overwrites, and in the same step takes away any
+      // earlier one under another id.
+      const docRef = resultData.tournamentId
+        ? doc(db, 'tournamentResults', resultDocId(resultData.tournamentId, String(resultData.leaguePlayerId)))
+        : doc(collections.tournamentResults);
+      const batch = writeBatch(db);
+      batch.set(docRef, newResult);
+      for (const id of replaces) if (id !== docRef.id) batch.delete(doc(db, 'tournamentResults', id));
+      await batch.commit();
 
       // leaguePlayers.totalPoints is deliberately NOT maintained here — see the
       // note on createPlayerMutation. Every table recomputes points from the
@@ -473,6 +516,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       playedAt?: number | null;
     },
   ): Promise<RecordOutcome> => {
+    const startedAt = Date.now();
     try {
       const leagueId = await waitForLeague();
       // Said, not swallowed: the recorder keeps its claim only for a result
@@ -496,11 +540,14 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
             // '==', …)` is case-sensitive, so "amy" missed "Amy" and made a
             // second player (October audit, coverage). A league's roster is
             // small; one read of it costs nothing against a split history.
-            const snap = await getDocs(
+            const live = findPlayerByName(cloudPlayersRef.current, playerName, stats?.others);
+            if (live) return live;
+            // Bounded: on a bad connection the live list has to do.
+            const roster = await soon(getDocs(
               query(collections.leaguePlayers, where('leagueId', '==', String(leagueId)))
-            );
-            const existing = findPlayerByName(
-              snap.docs.map(d => ({ id: d.id, ...(d.data() as any) })), playerName, stats?.others,
+            ));
+            const existing = roster && findPlayerByName(
+              roster.docs.map(d => ({ id: d.id, ...(d.data() as any) })), playerName, stats?.others,
             );
             if (existing) return existing;
             return createPlayerMutation.mutateAsync({ name: playerName.trim() });
@@ -559,8 +606,15 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         stats?.prizePool ?? buyInOf(costs) * totalPlayers,
       );
 
+      // The recorder stopped waiting and has moved on; writing now could put an
+      // old answer over a newer one.
+      if (Date.now() - startedAt > WRITE_DEADLINE_MS) throw new DeadlineExceeded('The league result was superseded');
+
       // Add the tournament result
       await addResultMutation.mutateAsync({
+        replaces: tournamentId
+          ? resultsToWithdraw(cloudPlayersRef.current, cloudResultsRef.current, playerName, tournamentId, stats?.others).map(r => String(r.id))
+          : [],
         leaguePlayerId: typeof targetPlayer.id === 'string' ? targetPlayer.id : String(targetPlayer.id),
         position,
         totalPlayers,
@@ -617,7 +671,8 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
       // one. Asked of the server when the snapshot does not know them.
       let playerDocs: Array<{ id: string; name?: string }> = cloudPlayersRef.current;
       if (playerIdsForName(playerDocs, playerName, others).length === 0) {
-        const roster = await getDocs(query(collections.leaguePlayers, where('leagueId', '==', String(currentLeagueId))));
+        const roster = await soon(getDocs(query(collections.leaguePlayers, where('leagueId', '==', String(currentLeagueId)))));
+        if (!roster) return;
         playerDocs = roster.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
         if (playerIdsForName(playerDocs, playerName, others).length === 0) return;
       }
@@ -628,11 +683,17 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
         where('leagueId', '==', String(currentLeagueId)),
         where('tournamentId', '==', String(tournamentId))
       );
-      const snapshot = await getDocs(q);
-      const docs = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) }));
+      // The live list first: it shows this device's own writes at once, and needs
+      // no answer from the network. Asked for only when it knows of none, and
+      // bounded, so a late answer cannot delete something recorded since.
+      let doomed = resultsToWithdraw(playerDocs, cloudResultsRef.current, playerName, tournamentId, others);
+      if (doomed.length === 0) {
+        const snapshot = await soon(getDocs(q));
+        const docs = (snapshot?.docs ?? []).map(d => ({ id: d.id, ...(d.data() as any) }));
+        doomed = resultsToWithdraw(playerDocs, docs, playerName, tournamentId, others);
+      }
 
       // 3. Delete them
-      const doomed = resultsToWithdraw(playerDocs, docs, playerName, tournamentId, others);
       await Promise.all(doomed.map(r => deleteDoc(doc(db, 'tournamentResults', r.id))));
 
       // 4. Invalidate queries
@@ -735,5 +796,7 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
     error,
     activeSeasonId,
     setActiveSeason,
+    /** The league's own points system has been read, so a result can be scored. */
+    scoringReady,
   };
 }

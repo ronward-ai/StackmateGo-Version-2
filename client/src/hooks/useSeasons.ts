@@ -7,6 +7,7 @@ import { reportWriteFailure } from '@/lib/syncReporter';
 import { query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, onSnapshot } from 'firebase/firestore';
 import { sanitizeForFirestore } from '@/lib/utils';
 import { useSharedSnapshot } from '@/lib/sharedSnapshot';
+import { onceConfirmed } from '@/lib/onceConfirmed';
 import { isRealLeagueId, nextCurrentSeason } from '@/lib/seasonProgress';
 import { seasonIsGone } from './useSeasonGone';
 
@@ -62,7 +63,7 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
   // seasons for it and then tried to create `seasons/pending-season-1`.
   const leagueId = isRealLeagueId(options.leagueId) ? options.leagueId : undefined;
   const { settings } = useLeagueSettings(undefined, leagueId ? String(leagueId) : null);
-  const { isAuthenticated: isUserAuthenticated } = useAuth();
+  const { isAuthenticated: isUserAuthenticated, isAnonymous } = useAuth();
   const queryClient = useQueryClient();
 
   // One shared listener per league, regardless of how many components call this
@@ -82,7 +83,10 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
     (leagueId && isUserAuthenticated) ? `seasons:${leagueId}` : null,
     (emit, fail) => onSnapshot(
       query(collections.seasons, where('leagueId', '==', String(leagueId))),
-      snapshot => emit(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Season))),
+      { includeMetadataChanges: true },
+      // "No seasons" from an empty offline cache is not an answer: the effect
+      // below would create "Season 1", over the real one if it has that id.
+      onceConfirmed(snapshot => emit(snapshot.docs.map(d => ({ id: d.id, ...d.data() } as Season)))),
       error => { console.error('Error fetching seasons:', error); fail(error); },
     ),
     EMPTY_SEASONS,
@@ -190,6 +194,8 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
   // so setDoc is idempotent — safe to call on every page load, no duplicates created.
   const creatingRef = useRef(false);
   useEffect(() => {
+    // Nor before there is a session to list with, or from a player's phone.
+    if (!isUserAuthenticated || isAnonymous) return;
     if (!leagueId || isLoading || dbSeasons.length > 0 || creatingRef.current) return;
     creatingRef.current = true;
 
@@ -212,7 +218,7 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
       console.error('Failed to create default season:', err);
       creatingRef.current = false;
     });
-  }, [leagueId, isLoading, dbSeasons.length]);
+  }, [leagueId, isLoading, dbSeasons.length, isUserAuthenticated, isAnonymous]);
 
   // Convert database seasons to MinimalSeason format. One row per DOCUMENT: they
   // were deduplicated by name, so a second "Season 1" hid the first, possibly the
