@@ -1,6 +1,9 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
 import PlayerSeasonDialog from './PlayerSeasonDialog';
+
+const h = vi.hoisted(() => ({ capture: vi.fn(async (_sheet: any, _opts: any) => {}) }));
+vi.mock('@/components/export/captureSheet', async orig => ({ ...(await orig() as object), captureSheet: h.capture }));
 import { entryPricesOf } from '@/lib/resultStats';
 import { renameRefusal, renameMerges } from '@/lib/leaguePlayerRename';
 
@@ -71,5 +74,25 @@ describe('PlayerSeasonDialog', () => {
     expect(screen.getByTestId('rename-merge-note').textContent).toMatch(/same person/);
     fireEvent.click(screen.getByText('Merge'));
     await waitFor(() => expect(onRename).toHaveBeenCalledWith('Amy'));
+  });
+
+  it('saves a picture that says what the card says', async () => {
+    open({ seasonName: 'Autumn 2026' });
+    fireEvent.click(screen.getByText('Image'));
+    await waitFor(() => expect(h.capture).toHaveBeenCalledTimes(1));
+    const [sheet, opts] = h.capture.mock.calls[0];
+    expect(opts.filename).toMatch(/^Dave-Autumn-2026-.*\.png$/);
+    const { container } = render(sheet);
+    const text = container.textContent!;
+    expect(text).toContain('Dave');
+    expect(text).toContain('Autumn 2026 · 1 game played');
+    expect(text).toContain('7th of 9');
+    expect(text.match(/−£30/g)).toHaveLength(2);
+    expect(screen.queryByText('CSV')).toBeNull();
+  });
+
+  it('has nothing to save for a player with no games', () => {
+    open({ results: [] });
+    expect(screen.queryByText('Image')).toBeNull();
   });
 });

@@ -1,5 +1,7 @@
 import { buyInOf, investedIn, paidIn, totalsAcross, type EntryPrices, type ResultCosts } from './resultStats';
 import { isRealSeasonId } from './seasonProgress';
+import { money } from './currency';
+import { ordinal } from './ordinal';
 
 /**
  * One player's season, game by game.
@@ -185,4 +187,29 @@ export function seasonRoster<P extends { tournamentResults?: Array<{ seasonId?: 
       tournamentResults: (player.tournamentResults || []).filter(r => r?.seasonId != null && String(r.seasonId) === id),
     }) as P & { tournamentResults: NonNullable<P['tournamentResults']> })
     .filter(player => player.tournamentResults.length > 0);
+}
+
+const signed = (amount: number, symbol: string) =>
+  `${amount >= 0 ? '+' : '−'}${money(Math.abs(amount), symbol)}`;
+
+/** The season's headline figures, spelled once for the card and its picture. */
+export function summaryFigures(s: SeasonSummary, symbol: string): { label: string; value: string }[] {
+  return [
+    { label: 'Points', value: String(s.points) },
+    { label: 'Hits', value: String(s.hits) },
+    { label: 'Wins', value: String(s.wins) },
+    { label: 'Best', value: s.bestFinish ? ordinal(s.bestFinish) : '—' },
+    { label: 'Average', value: s.averagePosition !== null ? ordinal(Math.round(s.averagePosition)) : '—' },
+    { label: 'Paid in', value: money(s.paid, symbol) },
+    { label: 'Out', value: money(s.cash, symbol) },
+    { label: 'Net', value: signed(s.net, symbol) },
+  ];
+}
+
+/** The two cells of a game that need spelling, for the card and its picture. */
+export function gameCells(row: SeasonGameRow, symbol: string): { date: string; net: string } {
+  return {
+    date: row.playedAt ? row.playedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '—',
+    net: signed(row.net, symbol),
+  };
 }

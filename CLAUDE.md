@@ -2496,6 +2496,11 @@ points formula's `c`** — changing it would rescore every league.
 game's `activeTournaments/{id}.prizeStructure` once (module cache, publicly gettable, so phones agree).
 A game whose document is gone nets against pool money alone — as before, never worse.
 
+**The card exports as a picture** (`components/export/PlayerSeasonSheet.tsx`), beside the other two sheets
+and through the same `captureSheet`; anyone who can open the card can save it, phones included. Image only,
+no CSV. `summaryFigures` and `gameCells` in `lib/playerSeason.ts` spell the figures for both, so the picture
+cannot disagree with the card.
+
 **A league player can be renamed from their season card — director only, narrowly.** The pencil is
 passed only on a console with control (`LeagueSection` → `SeasonDashboard` → `allowRename`); the
 participant view never gets it. Safe because a result carries `leaguePlayerId` and no name;

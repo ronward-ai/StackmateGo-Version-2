@@ -18,10 +18,11 @@ export default function ExportButtons({
   csvTitle,
 }: {
   onImage: () => void;
-  onCsv: () => void;
+  /** Left out where there is only a picture to give: a player's season card. */
+  onCsv?: () => void;
   busy?: boolean;
   imageTitle: string;
-  csvTitle: string;
+  csvTitle?: string;
 }) {
   return (
     <>
@@ -36,7 +37,7 @@ export default function ExportButtons({
         <Download className={`h-4 w-4 ${busy ? 'animate-pulse' : ''}`} />
         <span className="text-xs">{busy ? 'Saving…' : 'Image'}</span>
       </Button>
-      <Button
+      {onCsv && <Button
         variant="outline"
         size="sm"
         onClick={e => { e.stopPropagation(); onCsv(); }}
@@ -45,7 +46,7 @@ export default function ExportButtons({
       >
         <FileSpreadsheet className="h-4 w-4" />
         <span className="text-xs">CSV</span>
-      </Button>
+      </Button>}
     </>
   );
 }

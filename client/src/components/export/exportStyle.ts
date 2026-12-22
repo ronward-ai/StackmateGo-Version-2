@@ -164,6 +164,8 @@ export function rowStyle(index: number): React.CSSProperties {
 export const SHEET_WIDTH = {
   /** A row per player, so it only has to fit a name and its chips. */
   results: 760,
+  /** One player's season: five narrow columns under a strip of eight figures. */
+  player: 680,
   /** Up to 25 columns of standings, which needs the room. */
   standings: 1040,
 } as const;

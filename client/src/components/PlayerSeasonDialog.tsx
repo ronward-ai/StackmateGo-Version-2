@@ -3,10 +3,13 @@ import {
 } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useEffect, useState } from 'react';
-import { seasonGames, seasonSummary, type SeasonGame, type GamePrices } from '@/lib/playerSeason';
+import { gameCells, seasonGames, seasonSummary, summaryFigures, type SeasonGame, type GamePrices } from '@/lib/playerSeason';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { money } from '@/lib/currency';
+import ExportButtons from '@/components/ExportButtons';
+import PlayerSeasonSheet from '@/components/export/PlayerSeasonSheet';
+import { captureSheet, sheetFilename } from '@/components/export/captureSheet';
+import { toast } from '@/hooks/use-toast';
 import { ordinal } from '@/lib/ordinal';
 import { Trophy, Pencil } from 'lucide-react';
 
@@ -76,8 +79,25 @@ export default function PlayerSeasonDialog({
     }
   };
 
+  const [exporting, setExporting] = useState(false);
+  const saveImage = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      await captureSheet(
+        <PlayerSeasonSheet playerName={playerName} seasonName={seasonName} rows={rows} summary={summary} currencySymbol={currencySymbol} />,
+        { filename: sheetFilename([playerName, seasonName]) },
+      );
+    } catch (e) {
+      console.error('Error exporting a player season:', e);
+      toast({ title: 'Could not save the image', description: 'Please try again.', variant: 'destructive' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const figure = (label: string, value: string) => (
-    <div className="flex flex-col">
+    <div key={label} className="flex flex-col">
       <span className="font-mono text-label font-semibold leading-none">{value}</span>
       <span className="text-caption text-muted-foreground mt-1">{label}</span>
     </div>
@@ -86,7 +106,9 @@ export default function PlayerSeasonDialog({
   return (
     <Dialog open={isOpen} onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="sm:max-w-[560px] max-h-[85vh] overflow-hidden flex flex-col">
-        <DialogHeader>
+        {/* shrink-0: index.css gives a dialog's blocks overflow-y on a phone, which lets
+            flex squash them. Out, Net and the Image button were being cut off. */}
+        <DialogHeader className="shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <Trophy className="h-4 w-4 text-primary" />
             {editing ? (
@@ -126,25 +148,23 @@ export default function PlayerSeasonDialog({
               if they are the same person.
             </p>
           )}
+          <div className="flex items-center justify-between gap-3">
           <DialogDescription>
             {seasonName ? `${seasonName} · ` : ''}
             {summary.games} game{summary.games === 1 ? '' : 's'} played
           </DialogDescription>
+          {rows.length > 0 && (
+            <ExportButtons onImage={() => void saveImage()} busy={exporting} imageTitle={`Save ${playerName}'s season as an image`} />
+          )}
+          </div>
         </DialogHeader>
 
         {/* The strip treatment the Payouts panel and SeasonDashboard use: mono
             numerals, caption labels, no boxes. */}
-        <div className="flex flex-wrap gap-x-6 gap-y-3 py-2 border-y border-border/30">
-          {figure('Points', String(summary.points))}
-          {figure('Hits', String(summary.hits))}
-          {figure('Wins', String(summary.wins))}
-          {figure('Best', summary.bestFinish ? ordinal(summary.bestFinish) : '—')}
-          {figure('Average', summary.averagePosition !== null ? ordinal(Math.round(summary.averagePosition)) : '—')}
-          {figure('Paid in', money(summary.paid, currencySymbol))}
-          {figure('Out', money(summary.cash, currencySymbol))}
-          {figure('Net', `${summary.net >= 0 ? '+' : '−'}${money(Math.abs(summary.net), currencySymbol)}`)}
+        <div className="shrink-0 flex flex-wrap gap-x-6 gap-y-3 py-2 border-y border-border/30">
+          {summaryFigures(summary, currencySymbol).map(f => figure(f.label, f.value))}
         </div>
-        <p className="text-caption text-muted-foreground -mt-1">
+        <p className="shrink-0 text-caption text-muted-foreground -mt-1">
           Paid in includes the rake and bounty paid on every entry, rebuy and re-entry.
         </p>
 
@@ -168,9 +188,7 @@ export default function PlayerSeasonDialog({
                 {rows.map(row => (
                   <TableRow key={row.id}>
                     <TableCell className="text-label whitespace-nowrap">
-                      {row.playedAt
-                        ? row.playedAt.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-                        : '—'}
+                      {gameCells(row, currencySymbol).date}
                     </TableCell>
                     <TableCell className="text-label whitespace-nowrap">
                       {row.position ? ordinal(row.position) : '—'}
@@ -181,11 +199,11 @@ export default function PlayerSeasonDialog({
                     <TableCell className="font-mono text-label text-right">{row.points}</TableCell>
                     <TableCell className="font-mono text-label text-right">{row.hits}</TableCell>
                     <TableCell
-                      className={`font-mono text-label text-right ${
+                      className={`font-mono text-label text-right whitespace-nowrap ${
                         row.net > 0 ? 'text-emerald-400' : row.net < 0 ? 'text-muted-foreground' : ''
                       }`}
                     >
-                      {row.net >= 0 ? '+' : '−'}{money(Math.abs(row.net), currencySymbol)}
+                      {gameCells(row, currencySymbol).net}
                     </TableCell>
                   </TableRow>
                 ))}
