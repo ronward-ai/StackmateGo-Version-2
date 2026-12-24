@@ -48,6 +48,25 @@
     <!-- Theme color for mobile browsers -->
     <meta name="theme-color" content="#0d1117" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <!-- Before the app has arrived there is something to look at, and if part of it
+         fails to arrive the page tries again. Only while nothing is on screen: a
+         game being run is never reloaded from here. -->
+    <style>
+      html, body { background: #121316; }
+      #root:empty::before { content: 'Loading StackMate\2026'; position: fixed; top: 45%; width: 100%; text-align: center; font: 16px system-ui, sans-serif; color: #a3adba; }
+      #root:empty::after { content: 'The connection is slow. Still trying\2026'; position: fixed; top: calc(45% + 32px); width: 100%; text-align: center; font: 14px system-ui, sans-serif; color: #a3adba; opacity: 0; animation: smgo-slow 0s 10s forwards; }
+      @keyframes smgo-slow { to { opacity: 1; } }
+    </style>
+    <script>
+      window.addEventListener('error', function (e) {
+        var t = e.target;
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return;
+        setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!root || !root.firstChild) location.reload();
+        }, 4000);
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>

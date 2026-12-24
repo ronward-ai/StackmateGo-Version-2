@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { isLeagueTournament } from '@/lib/tournamentMode';
 import { tablesOf } from '@/lib/seating';
 import { blindLevelNumber } from '@/lib/announcements';
-import { fromRestFields } from '@/lib/firestoreRest';
+import { followPublicGame, untilItWorks } from '@/lib/publicGame';
 import { gameIsOver } from '@/lib/gameOver';
 import { fieldStats, clockStats, clockPayouts } from '@/lib/fieldStats';
 import { colourUpNotice } from '@/lib/chipSet';
@@ -119,6 +119,8 @@ function TournamentParticipantView() {
   const [timeLeft, setTimeLeft] = useState(0);
   const [isConnected, setIsConnected] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** The last attempt to reach the game failed; it is being tried again. */
+  const [troubled, setTroubled] = useState(false);
   const [notesExpanded, setNotesExpanded] = useState(true);
   const { user, isAuthenticated, isAnonymous, isLoading, signInAnonymously, logout } = useAuth();
   // `user` is a union with the legacy anonymous shape, which carries no email.
@@ -126,7 +128,8 @@ function TournamentParticipantView() {
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {
-      signInAnonymously().catch(console.error);
+      // The league table needs a session, and one refusal used to be the end of it.
+      return untilItWorks(signInAnonymously);
     }
   }, [isAuthenticated, isLoading, signInAnonymously]);
 
@@ -144,7 +147,7 @@ function TournamentParticipantView() {
   useEffect(() => {
     if (!id) return;
 
-    let unsubscribeFirestore: (() => void) | undefined;
+    let stopFollowing: (() => void) | undefined;
     let mounted = true;
 
     const applySnapshot = (data: any) => {
@@ -182,65 +185,26 @@ function TournamentParticipantView() {
       }
     };
 
-    const setup = async () => {
-      try {
-        const { projectId, databaseId, db } = await import('@/lib/firebase');
-
-        // Initial load via REST API — bypasses SDK WebChannel/auth issues
-        const restUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(databaseId)}/documents/activeTournaments/${id}`;
-        const restRes = await fetch(restUrl);
-        if (restRes.ok) {
-          const raw = await restRes.json();
-          // One decoder for REST documents — lib/firestoreRest.ts.
-          const fields: any = fromRestFields(raw.fields);
-          if (mounted) applySnapshot(fields);
-        } else if (restRes.status === 404) {
-          if (mounted) setError('Tournament not found');
-          return;
-        }
-
-        // Real-time updates via SDK onSnapshot
-        if (!mounted) return;
-        const { doc, onSnapshot } = await import('firebase/firestore');
-        const docRef = doc(db, 'activeTournaments', id.toString());
-        unsubscribeFirestore = onSnapshot(
-          docRef,
-          (docSnap) => { if (docSnap.exists()) applySnapshot(docSnap.data()); },
-          (err) => { console.error('Firebase listener error:', err); }
-        );
-      } catch (err: any) {
-        console.error('Failed to initialize connection:', err);
-        setError(`Failed to load tournament data: ${err.message}`);
-      }
-    };
-
-    setup();
-
-    // When the tab becomes visible again (e.g. iOS returning from background),
-    // do a one-shot read to resync the level and timer immediately rather than
-    // waiting for the next Firestore push.
-    const handleVisibilityChange = async () => {
-      if (document.visibilityState !== 'visible' || !mounted) return;
-      try {
-        const { projectId, databaseId } = await import('@/lib/firebase');
-        const restUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(databaseId)}/documents/activeTournaments/${id}`;
-        const res = await fetch(restUrl);
-        if (res.ok) {
-          const raw = await res.json();
-          // The same decoder as the first load. This copy dropped
-          // timestamps, so a phone waking up lost them (October audit).
-          const fields: any = fromRestFields(raw.fields);
-          if (mounted) applySnapshot(fields);
-        }
-      } catch { /* silently ignore */ }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibilityChange);
+    void (async () => {
+      const [{ projectId, databaseId, db }, { doc, onSnapshot }] = await Promise.all([
+        import('@/lib/firebase'), import('firebase/firestore'),
+      ]);
+      if (!mounted) return;
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(databaseId)}/documents/activeTournaments/${id}`;
+      // Keeps asking on a bad connection, and when the phone wakes (lib/publicGame.ts).
+      stopFollowing = followPublicGame(url,
+        (next, fail) => onSnapshot(doc(db, 'activeTournaments', id.toString()), { includeMetadataChanges: true },
+          next, err => { console.error('Firebase listener error:', err); fail(); }),
+        {
+          onGame: applySnapshot,
+          onMissing: () => setError('Tournament not found'),
+          onReachable: ok => { setTroubled(!ok); if (!ok) setIsConnected(false); },
+        });
+    })();
 
     return () => {
       mounted = false;
-      unsubscribeFirestore?.();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      stopFollowing?.();
     };
   }, [id]);
 
@@ -322,6 +286,7 @@ function TournamentParticipantView() {
             </div>
           ) : (
             <div className="space-y-6 w-full max-w-4xl mx-auto p-4">
+              {troubled && <p className="text-label text-muted-foreground" role="status">The connection is poor here. Still trying…</p>}
               <div className="flex justify-between items-center mb-8">
                 <Skeleton className="h-12 w-64" />
                 <Skeleton className="h-10 w-32" />

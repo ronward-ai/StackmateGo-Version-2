@@ -9,7 +9,8 @@ import { gameIsOver, winnerOf } from '@/lib/gameOver';
 import { isLeagueTournament } from '@/lib/tournamentMode';
 import { seasonLine } from '@/lib/seasonProgress';
 import { getDeviceId } from '@/lib/deviceId';
-import { fromRestFields } from '@/lib/firestoreRest';
+import { followPublicGame } from '@/lib/publicGame';
+import { withDeadline, isDeadlineExceeded } from '@/lib/deadline';
 import { claimedByFor, claimFieldPath, type ClaimsMap } from '@/lib/seatClaims';
 import EmptyState from '@/components/ui/empty-state';
 
@@ -71,6 +72,8 @@ export default function PlayerClaimView() {
   const [error, setError] = useState<string | null>(null);
   const [claimError, setClaimError] = useState<string | null>(null);
   const [dataLoaded, setDataLoaded] = useState(false);
+  /** The last attempt to reach the game failed; it is being tried again. */
+  const [troubled, setTroubled] = useState(false);
 
   // Check if already claimed on this device
   useEffect(() => {
@@ -83,59 +86,36 @@ export default function PlayerClaimView() {
   useEffect(() => {
     if (!tournamentId) return;
 
-    let unsubscribe: (() => void) | null = null;
+    let stopFollowing: (() => void) | undefined;
+    let gone = false;
 
-    const load = async () => {
-      try {
-        const { projectId, databaseId, db } = await import('@/lib/firebase');
-
-        // Initial load via REST (no auth required)
-        const restUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(databaseId)}/documents/activeTournaments/${tournamentId}`;
-        const restRes = await fetch(restUrl);
-        if (restRes.ok) {
-          const raw = await restRes.json();
-          const fields: any = {};
-          Object.assign(fields, fromRestFields(raw.fields));
-          setAllPlayers(fields.players || []);
-          setPlayers((fields.players || []).filter((p: TournamentPlayer) => p.isActive !== false));
-          setClaims(fields.claims || {});
-          // Same resolver as everywhere else. `name` is written once at
-          // creation from a field nothing sets, so on its own it reads
-          // "Tournament <date>" for every ordinary game.
-          setNamingDoc(fields);
-          setDataLoaded(true);
-        } else if (restRes.status === 404) {
-          setError('Tournament not found. Check the QR code and try again.');
-          setDataLoaded(true);
-          return;
-        } else {
-          setError('Could not load tournament data. Please try again.');
-          setDataLoaded(true);
-          return;
-        }
-
-        // Real-time updates via SDK
-        const { doc, onSnapshot } = await import('firebase/firestore');
-        const docRef = doc(db, 'activeTournaments', tournamentId);
-        unsubscribe = onSnapshot(docRef, (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            setAllPlayers(data.players || []);
-            setPlayers((data.players || []).filter((p: TournamentPlayer) => p.isActive !== false));
-            setClaims(data.claims || {});
-            setNamingDoc(data);
-          }
-        }, (err) => {
-          console.error('Firestore listener error:', err);
-        });
-      } catch (e: any) {
-        setError('Could not connect. Check your connection and try again.');
-        setDataLoaded(true);
-      }
+    const show = (data: any) => {
+      setAllPlayers(data.players || []);
+      setPlayers((data.players || []).filter((p: TournamentPlayer) => p.isActive !== false));
+      setClaims(data.claims || {});
+      // Same resolver as everywhere else. `name` is written once at creation from a
+      // field nothing sets, so on its own it reads "Tournament <date>".
+      setNamingDoc(data);
+      setDataLoaded(true);
     };
 
-    load();
-    return () => { unsubscribe?.(); };
+    void (async () => {
+      const [{ projectId, databaseId, db }, { doc, onSnapshot }] = await Promise.all([
+        import('@/lib/firebase'), import('firebase/firestore'),
+      ]);
+      if (gone) return;
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${encodeURIComponent(databaseId)}/documents/activeTournaments/${tournamentId}`;
+      // No session needed, and it keeps asking until it is answered (lib/publicGame.ts).
+      stopFollowing = followPublicGame(url,
+        (next, fail) => onSnapshot(doc(db, 'activeTournaments', tournamentId), { includeMetadataChanges: true },
+          next, err => { console.error('Firestore listener error:', err); fail(); }),
+        {
+          onGame: show,
+          onMissing: () => { setError('Tournament not found. Check the QR code and try again.'); setDataLoaded(true); },
+          onReachable: ok => setTroubled(!ok),
+        });
+    })();
+    return () => { gone = true; stopFollowing?.(); };
   }, [tournamentId]);
 
   /**
@@ -195,11 +175,13 @@ export default function PlayerClaimView() {
     setClaiming(player.id);
     setClaimError(null);
     try {
-      await ensureSession();
+      // Bounded: on a network that swallows requests neither ever settles, and the
+      // button spun for good. Tapping again is safe, the seat is this phone's.
+      await withDeadline(ensureSession(), 15_000, 'sign-in');
       const { runTransaction, doc: firestoreDoc } = await import('firebase/firestore');
       const { db } = await import('@/lib/firebase');
       const docRef = firestoreDoc(db, 'activeTournaments', tournamentId);
-      await runTransaction(db, async (tx) => {
+      await withDeadline(runTransaction(db, async (tx) => {
         const snap = await tx.get(docRef);
         if (!snap.exists()) throw new Error('Tournament not found.');
         const existing = claimedByFor(snap.data() as any, player.id);
@@ -209,7 +191,7 @@ export default function PlayerClaimView() {
         // `lastClaim` names the one seat this write touches, which the rule
         // requires so it can bound the write to that seat (October audit, M1).
         tx.update(docRef, { [claimFieldPath(player.id)]: deviceId, lastClaim: String(player.id) });
-      });
+      }), 15_000, 'check-in');
       localStorage.setItem(`claimedPlayer_${tournamentId}`, player.id);
       setClaimed(player.id);
     } catch (e: any) {
@@ -218,7 +200,11 @@ export default function PlayerClaimView() {
       // could not possibly help — and made the failure undiagnosable from a
       // phone, which is the only device this screen is ever used on.
       console.error('Check-in failed:', e);
-      setClaimError(e?.message || 'Could not claim seat. Please try again.');
+      setClaimError(isDeadlineExceeded(e)
+        ? 'The connection is too slow to check in here. Switch to mobile data, or tap your name to try again.'
+        : String(e?.message).includes('auth/network-request-failed')
+          ? 'This network is blocking check-in. Switch to mobile data and tap your name again.'
+          : e?.message || 'Could not claim seat. Please try again.');
     } finally {
       setClaiming(null);
     }
@@ -250,7 +236,9 @@ export default function PlayerClaimView() {
   if (!dataLoaded) {
     return (
       <main className="min-h-screen bg-background flex items-center justify-center">
-        <div className="text-muted-foreground text-sm animate-pulse">Connecting…</div>
+        <div className="text-muted-foreground text-sm animate-pulse text-center px-6">
+          {troubled ? 'The connection is poor here. Still trying…' : 'Connecting…'}
+        </div>
       </main>
     );
   }

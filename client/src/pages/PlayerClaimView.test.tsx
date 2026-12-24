@@ -13,7 +13,7 @@ let snapshot: any = null;
 vi.mock('@/lib/firebase', () => ({ db: {}, auth: {}, projectId: 'p', databaseId: 'd' }));
 vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, _c: string, id: string) => id,
-  onSnapshot: (_ref: unknown, next: (s: any) => void) => {
+  onSnapshot: (_ref: unknown, _opts: unknown, next: (s: any) => void) => {
     queueMicrotask(() => next({ exists: () => !!snapshot, data: () => snapshot }));
     return () => {};
   },

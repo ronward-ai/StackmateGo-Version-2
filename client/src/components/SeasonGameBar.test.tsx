@@ -19,7 +19,7 @@ import SeasonGameBar from './SeasonGameBar';
  * The season's games as a segmented bar: played games open that night, tonight
  * is marked, and games still to come are not controls at all.
  */
-const res = (g: string, date: string, position: number, extra = {}) => ({ id: `${g}-${position}`, seasonId: 's1', tournamentId: g, date, position, ...extra });
+const res = (g: string, date: string, position: number, extra = {}) => ({ seasonId: 's1', tournamentId: g, date, position, ...extra });
 const leaguePlayers = [
   { id: 'a', name: 'Amy', tournamentResults: [res('g1', '2026-10-01T20:00:00Z', 1), res('g2', '2026-10-08T20:00:00Z', 2)] },
   { id: 'b', name: 'Bob', tournamentResults: [res('g1', '2026-10-01T21:00:00Z', 2, { knockouts: 1 }), res('g2', '2026-10-08T21:00:00Z', 1)] },
@@ -214,30 +214,5 @@ describe('the Summary dialog', () => {
     render(<NightSummaryDialog log={[]} />);
     fireEvent.click(screen.getByRole('button', { name: /Summary/ }));
     expect(screen.getByText(/Nothing has happened yet/)).toBeTruthy();
-  });
-});
-
-describe('removing a game from the season', () => {
-  it('lists what goes, and removes exactly that once confirmed', async () => {
-    const onRemove = vi.fn(async () => {});
-    bar({ onRemove });
-    fireEvent.click(screen.getByRole('button', { name: /^Game 1/ }));
-    fireEvent.click(screen.getByText('Remove from this season'));
-    expect(screen.getByTestId('results-to-remove').textContent).toContain('1st Amy');
-    expect(onRemove).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove game 1' }));
-    await waitFor(() => expect(onRemove).toHaveBeenCalledWith('g1', 's1', ['g1-1', 'g1-2']));
-  });
-  it('cancelling removes nothing, and a read-only console has no button', () => {
-    const onRemove = vi.fn();
-    const { unmount } = bar({ onRemove });
-    fireEvent.click(screen.getByRole('button', { name: /^Game 1/ }));
-    fireEvent.click(screen.getByText('Remove from this season'));
-    fireEvent.click(screen.getByText('Cancel'));
-    expect(onRemove).not.toHaveBeenCalled();
-    unmount();
-    bar();
-    fireEvent.click(screen.getByRole('button', { name: /^Game 1/ }));
-    expect(screen.queryByText('Remove from this season')).toBeNull();
   });
 });

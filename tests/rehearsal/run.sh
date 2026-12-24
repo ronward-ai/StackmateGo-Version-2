@@ -25,4 +25,4 @@ npx vite build | tail -1
 npx firebase emulators:start --only firestore,auth --project demo-rehearsal > emu.log 2>&1 &
 NODE_ENV=production PORT=5077 npx tsx server/index.ts > srv.log 2>&1 &
 for _ in $(seq 60); do grep -q "All emulators ready" emu.log && break; sleep 1; done
-for night in ${1:-night bad-signal old-phone}; do echo "== $night"; node "$REPO/tests/rehearsal/$night.cjs"; done
+for night in ${1:-night bad-signal old-phone poor-wifi}; do echo "== $night"; node "$REPO/tests/rehearsal/$night.cjs"; done

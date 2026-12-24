@@ -651,23 +651,6 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
     await updateDoc(doc(db, 'tournamentResults', String(resultId)), { seasonId: String(seasonId) });
   }, []);
 
-  /**
-   * Take one game out of one season: its results there, and nothing else. In the
-   * same step the season remembers the game, or opening it would record it again.
-   */
-  const removeGameFromSeason = useCallback(async (gameId: string, seasonId: string, resultIds: string[]) => {
-    // The stored results too: a duplicate hidden behind the merged row would
-    // otherwise appear the moment the one in front of it went.
-    const ids = new Set(resultIds);
-    for (const r of cloudResultsRef.current as any[]) {
-      if (String(r.tournamentId) === String(gameId) && String(r.seasonId) === String(seasonId)) ids.add(String(r.id));
-    }
-    const batch = writeBatch(db);
-    ids.forEach(id => batch.delete(doc(db, 'tournamentResults', id)));
-    batch.update(doc(db, 'seasons', String(seasonId)), { excludedGames: arrayUnion(String(gameId)) });
-    await batch.commit();
-  }, []);
-
   /** Correct the money on one result, and nothing else, so nothing is rescored (moneyDue). */
   const setResultMoney = useCallback(async (resultId: string, prizeMoney: number) => {
     await updateDoc(doc(db, 'tournamentResults', String(resultId)), { prizeMoney });
@@ -802,7 +785,6 @@ export function useLeague(overrideOwnerId?: string, directLeagueId?: string | nu
     leaguePlayers,
     recordResultByName,
     refileResult,
-    removeGameFromSeason,
     setResultMoney,
     /** This league's results as stored, each with `pendingWrite` — for the recorder's repairs. */
     leagueResults: cloudResults,

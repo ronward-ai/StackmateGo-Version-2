@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>StackMate connection check</title>
+<style>body{background:#121316;color:#fff;font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:560px;margin:0 auto;padding:24px 16px}
+h1{font-size:22px}li{list-style:none;padding:10px 0;border-bottom:1px solid #30353c}ul{padding:0}b{float:right}.ok{color:#4ade80}.bad{color:#f87171}.slow{color:#fbbf24}p{color:#a3adba}
+button{background:#f97316;color:#000;border:0;border-radius:8px;padding:12px 18px;font:600 16px system-ui;margin:16px 8px 0 0}#say{color:#fff;font-weight:600}textarea{width:100%;height:150px;margin-top:16px;background:#1c1f24;color:#a3adba;border:1px solid #30353c;font:12px monospace;box-sizing:border-box}</style></head>
+<body><h1>Connection check</h1><p>Shows what this Wi-Fi or hotspot lets StackMate reach. Takes about a minute and changes nothing.</p>
+<ul id="list"></ul><p id="say">Checking...</p><button id="again">Check again</button><textarea id="out" readonly aria-label="Results to send"></textarea>
+<script>
+// Plain old JavaScript in one file, on purpose: it has to work on a device or a network where the app itself will not load.
+(function(){
+var list=document.getElementById('list'),say=document.getElementById('say'),out=document.getElementById('out'),run=0;
+var g='https://firestore.googleapis.com/';
+var tests=[
+ ['StackMate itself','/api/health',false],
+ ['Saved games (database)',g,true],
+ ['Signing in','https://identitytoolkit.googleapis.com/',true],
+ ['Staying signed in','https://securetoken.googleapis.com/',true]];
+function once(url,other,done){var t=Date.now(),over=false,end=function(ok){if(!over){over=true;done(ok,Date.now()-t)}};
+ setTimeout(function(){end(false)},10000);
+ try{fetch(url+(url.indexOf('?')<0?'?':'&')+'t='+t,{mode:other?'no-cors':'same-origin',cache:'no-store'}).then(function(r){end(other||r.ok)},function(){end(false)})}catch(e){end(false)}}
+function five(url,other,done){var good=0,total=0,n=0;(function next(){once(url,other,function(ok,ms){n++;if(ok){good++;total+=ms}n<5?next():done(good,good?Math.round(total/good):0)})})()}
+function row(name){var li=document.createElement('li'),b=document.createElement('b');li.textContent=name;b.textContent='...';li.appendChild(b);list.appendChild(li);return b}
+function set(b,cls,text){b.className=cls;b.textContent=text}
+function start(){var me=++run,lines=[],bad=[],slow=false,i=0;list.innerHTML='';say.textContent='Checking...';
+ lines.push(new Date().toString(),navigator.userAgent,'online: '+navigator.onLine);out.value=lines.join('\n');
+ (function next(){if(me!==run)return;if(i===tests.length)return speed();var t=tests[i++],b=row(t[0]);
+  five(t[1],t[2],function(good,ms){if(me!==run)return;var s=good+'/5'+(good?', '+ms+'ms':'');lines.push(t[0]+': '+s);
+   if(good<5)bad.push(t[0]);if(ms>1500)slow=true;set(b,good===5?(ms>1500?'slow':'ok'):good?'slow':'bad',good?s:'BLOCKED');next()})})();
+ function speed(){var b=row('Download speed'),t=Date.now(),over=false,end=function(text,cls){if(over||me!==run)return;over=true;set(b,cls,text);lines.push('Speed: '+text);finish()};
+  setTimeout(function(){end('too slow to measure','bad')},20000);
+  fetch('/og-image.png?t='+t,{cache:'no-store'}).then(function(r){return r.arrayBuffer()}).then(function(a){var k=Math.round(a.byteLength/1024/((Date.now()-t)/1000));if(k<100)slow=true;end(k+' KB a second',k<30?'bad':k<100?'slow':'ok')},function(){end('failed','bad')})}
+ function finish(){say.textContent=bad.length?'Trouble reaching: '+bad.join(', ')+'. Use mobile data or another hotspot.':slow?'Everything gets through, but slowly.':'All good. StackMate should work here.';lines.push(say.textContent);out.value=lines.join('\n')}}
+document.getElementById('again').onclick=start;start()})();
+</script></body></html>

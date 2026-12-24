@@ -284,7 +284,7 @@ function PokerTimerInner({
   const readOnlyConsole = !mayDrive(control);
 
 
-  const { recordResultByName, removeTournamentResultForPlayer, refileResult, removeGameFromSeason, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading, scoringReady } = useLeague();
+  const { recordResultByName, removeTournamentResultForPlayer, refileResult, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading, scoringReady } = useLeague();
   const { currentSeason, seasons, currentSeasonConfirmed, activeSeasonId, knownSeasonIds, isLoading: seasonsLoading } = useSeasons({ leagueId: league?.id });
   const currentSeasonRef = useRef(currentSeason);
   useEffect(() => { currentSeasonRef.current = currentSeason; }, [currentSeason]);
@@ -2166,8 +2166,6 @@ function PokerTimerInner({
                   history={gameHistory}
                   currency={currencyOf(tournament.state.settings)}
                   onReopen={openOtherGame}
-                  onRemove={readOnlyConsole ? undefined : (gameId, seasonId, ids) =>
-                    withDeadline(removeGameFromSeason(gameId, seasonId, ids), undefined, 'removal of the game')}
                   currentGameInPlay={tournament.state.players.length > 0 && !gameIsOver(tournament.state.players)}
                   resultColumns={tournament.state.settings.resultColumns}
                   onSelectedChange={setPastGameOpen}

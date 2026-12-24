@@ -446,10 +446,25 @@ version in use that night failed every step. Three doors, each closed:
 - **The recorder.** `recordingHold` (`lib/leagueRecorder.ts`): an old game with no season of its own, or from a league
   that is gone, records nothing, and `gameSeasonFor` never gives it the current season.
 
-**A game can be taken out of a season**: *Remove from this season* on a played game's panel in the season bar lists
-every result it will delete, then deletes those and nothing else (`removeGameFromSeason`), and adds the game to the
-season's **`excludedGames`** in the same batch, so opening it again does not record it. `useSeasons` maps seasons
-through a whitelist, which dropped that field at first; only the rehearsal noticed. No rules change.
+**`excludedGames` on a season is live data: keep honouring it.** The stray game of 23 December was taken out with a
+*Remove from this season* button that has since been removed on request (the bug that needed it is fixed). It left
+that game's id in the season, and `recordingHold` is what stops it being recorded again if it is ever opened.
+`useSeasons` maps seasons through a whitelist, which dropped the field at first; only the rehearsal noticed.
+
+### The app has to arrive and keep up on a venue's Wi-Fi
+
+December 2026: phones and an iPad failed on a pub's Wi-Fi while a laptop's uploads were fine. Measured at 60KB a
+second, a player scanning the QR looked at a blank page for 20 seconds, 33 if Google Fonts never answered.
+
+- **The server compresses** (`compression()` in `server/index.ts`). It sent every file whole.
+- **Fonts are ours** (`@fontsource`, imported in `index.css`). Never import a stylesheet from another host: the page
+  is not drawn until it answers.
+- **`index.html` says "Loading StackMate"** in plain CSS on `#root:empty`, and reloads if a script fails to arrive,
+  only while nothing is on screen.
+- **`lib/publicGame.ts`** is how both player pages follow a game: the live connection when it is up, and otherwise a
+  plain read every 10 seconds, each abandoned after 10. A failed read is never final. Anonymous sign-in retries too
+  (`untilItWorks`), and check-in is bounded.
+- **`/check.html`** says what a network lets through. One file of old JavaScript, so it works where the app does not.
 
 ### A game's season is never replaced by a guess
 

@@ -177,19 +177,3 @@ export function barSeasonFor<S extends { id?: unknown }>({
   const onIt = !!season && gameSeasonId != null && String(season.id) === String(gameSeasonId);
   return { season, viewedPast, currentGameId: onIt ? gameId ?? null : null };
 }
-
-export interface GameInSeason { resultId: string; name: string; position: number; points: number }
-
-/** Every result one game has in one season: what removing it would take away. */
-export function gameInSeason(leaguePlayers: PlayerLike[] | null | undefined, gameId: string, seasonId: unknown): GameInSeason[] {
-  if (!isRealSeasonId(seasonId)) return [];
-  const rows: GameInSeason[] = [];
-  for (const player of leaguePlayers ?? []) {
-    for (const r of player?.tournamentResults ?? []) {
-      const id = (r as { id?: unknown }).id;
-      if (id == null || gameKeyOf(r as any) !== gameId || String(r.seasonId) !== String(seasonId)) continue;
-      rows.push({ resultId: String(id), name: player.name ?? '', position: r.position ?? 0, points: r.points ?? 0 });
-    }
-  }
-  return rows.sort((a, b) => (a.position || Infinity) - (b.position || Infinity));
-}

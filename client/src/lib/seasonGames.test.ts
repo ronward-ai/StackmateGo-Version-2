@@ -1,4 +1,3 @@
-import { gameInSeason } from './seasonGames';
 import { describe, it, expect } from 'vitest';
 import { seasonGameSlots, leagueResultsForGame, resultTime } from './seasonGames';
 
@@ -127,16 +126,5 @@ describe('barSeasonFor', () => {
     const r = barSeasonFor({ viewedSeasonId: 'summer', currentSeason: current, seasons, gameSeasonId: 'summer', gameId: 'g9' });
     expect(r.viewedPast).toBeNull();
     expect(r.currentGameId).toBe('g9');
-  });
-});
-
-describe('gameInSeason', () => {
-  const r = (id: string, tournamentId: string, seasonId: string, position: number) => ({ id, tournamentId, seasonId, position, points: 5 });
-  it('is that game in that season, and nothing beside it', () => {
-    const players = [
-      { name: 'Amy', tournamentResults: [r('1', 'g', 's', 2), r('2', 'other', 's', 1)] },
-      { name: 'Bob', tournamentResults: [r('3', 'g', 's', 1), r('4', 'g', 'older', 1)] },
-    ];
-    expect(gameInSeason(players, 'g', 's').map(x => x.resultId)).toEqual(['3', '1']);
   });
 });

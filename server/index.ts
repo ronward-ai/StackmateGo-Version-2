@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import compression from "compression";
 import { registerRoutes } from "./routes";
 import { installBodyParsers } from "./bodyParsers";
 import { installSecurityHeaders } from "./securityHeaders";
@@ -12,6 +13,9 @@ import { log } from "./vite";
 const app = express();
 // First, so every response carries them — static files and errors included.
 installSecurityHeaders(app);
+// The app's code crosses the venue's Wi-Fi at about a quarter of its size. Sent
+// whole, a player scanning the QR waited 20 seconds on a weak connection.
+app.use(compression());
 // Raw body for the Stripe webhook, JSON for everything else — and in that
 // order, which is load-bearing. See server/bodyParsers.ts.
 installBodyParsers(app);
