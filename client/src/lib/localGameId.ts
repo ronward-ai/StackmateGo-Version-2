@@ -83,3 +83,28 @@ export function gameIdOf(
   const id = details?.localGameId ?? details?.id;
   return id === undefined || id === null || id === '' ? null : String(id);
 }
+
+/**
+ * How long a game stays "this one". Long enough to add players on Monday for a
+ * Wednesday night, short of the week between two league nights.
+ */
+export const OLD_GAME_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** When a game was started: its creation time, else the time its own id carries. */
+export function gameStartedMs(id: unknown, createdAt?: unknown): number | null {
+  const v = createdAt as any;
+  const made = typeof v === 'number' ? v
+    : typeof v === 'string' ? Date.parse(v)
+    : typeof v?.toMillis === 'function' ? v.toMillis()
+    : typeof v?.seconds === 'number' ? v.seconds * 1000
+    : NaN;
+  if (Number.isFinite(made)) return made;
+  const inId = /^game_(\d{13})_/.exec(String(id ?? ''));
+  return inId ? Number(inId[1]) : null;
+}
+
+/** Started longer ago than OLD_GAME_MS. A game whose start is unknown is not called old. */
+export function isOldGame(id: unknown, createdAt?: unknown, now: number = Date.now()): boolean {
+  const at = gameStartedMs(id, createdAt);
+  return at !== null && now - at > OLD_GAME_MS;
+}

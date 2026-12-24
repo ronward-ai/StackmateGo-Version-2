@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 import { consoleTournamentId } from '@/lib/liveTournament';
 import { TournamentQR } from '@/components/ui/tournament-qr';
@@ -11,6 +11,7 @@ import { useSubscription } from '@/hooks/useSubscription';
 import { UpgradeModal } from '@/components/UpgradeModal';
 import { createTournamentDocument } from '@/lib/tournamentDocument';
 import { writeLiveGame } from '@/lib/liveGameWrite';
+import { gameIdOf } from '@/lib/localGameId';
 import { friendlyNetworkError } from '@/lib/networkMessage';
 
 interface QRCodeSectionProps {
@@ -28,6 +29,8 @@ export default function QRCodeSection({ tournament, dbTournamentId, onGoLive, sy
   const { ensurePro } = useSubscription();
 
   const [isCreating, setIsCreating] = useState(false);
+  const gameOnScreenRef = useRef<string | null>(null);
+  gameOnScreenRef.current = gameIdOf(state.details);
   const [showUpgrade, setShowUpgrade] = useState(false);
 
   const createTournament = async () => {
@@ -40,6 +43,7 @@ export default function QRCodeSection({ tournament, dbTournamentId, onGoLive, sy
     if (!(await ensurePro())) { setShowUpgrade(true); return; }
 
     setIsCreating(true);
+    const publishing = gameIdOf(state.details);
     try {
       if (!user?.id) {
         throw new Error('Not signed in. Please log out and log back in, then try again.');
@@ -74,6 +78,8 @@ export default function QRCodeSection({ tournament, dbTournamentId, onGoLive, sy
         docId = await createTournamentDocument(state, user.id, true);
       }
 
+      // Next Game was pressed while this was in flight: that game is not on screen.
+      if (gameOnScreenRef.current !== publishing) return;
       updateTournamentDetails({
         id: docId,
         type: 'database',

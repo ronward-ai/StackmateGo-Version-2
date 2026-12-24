@@ -5,7 +5,9 @@
 # emulators and that must never be possible in the repo itself.
 #   bash tests/rehearsal/run.sh            (needs Java, and Playwright on NODE_PATH)
 set -e
-REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(mktemp -d); trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$W"' EXIT
+REPO=$(cd "$(dirname "$0")/../.." && pwd); W=$(mktemp -d); trap 'pkill -f "$W/node_modules"; sleep 2; rm -rf "$W"' EXIT
+# A server left by an earlier run would be tested instead of this one.
+if curl -s -m 2 -o /dev/null localhost:5077/api/health; then echo "Port 5077 is in use: stop the old rehearsal server first."; exit 1; fi
 cd "$REPO"; git ls-files -co --exclude-standard | tar cf - -T - | tar xf - -C "$W"; ln -s "$REPO/node_modules" "$W/node_modules"; cd "$W"
 python3 - <<'PY'
 import json
@@ -23,4 +25,4 @@ npx vite build | tail -1
 npx firebase emulators:start --only firestore,auth --project demo-rehearsal > emu.log 2>&1 &
 NODE_ENV=production PORT=5077 npx tsx server/index.ts > srv.log 2>&1 &
 for _ in $(seq 60); do grep -q "All emulators ready" emu.log && break; sleep 1; done
-for night in ${1:-night bad-signal}; do echo "== $night"; node "$REPO/tests/rehearsal/$night.cjs"; done
+for night in ${1:-night bad-signal old-phone}; do echo "== $night"; node "$REPO/tests/rehearsal/$night.cjs"; done

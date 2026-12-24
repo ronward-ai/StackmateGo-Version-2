@@ -1,4 +1,4 @@
-import { claimAfterFailure } from './leagueRecorder';
+import { claimAfterFailure, recordingHold } from './leagueRecorder';
 import { describe, it, expect } from 'vitest';
 import { recordedForGame, recordedPosition, removalsDue, recordsDue, nameKey, findPlayerByName, alreadyRecorded, renamesDue, renameKey, othersIn } from './leagueRecorder';
 
@@ -366,5 +366,23 @@ describe('claimAfterFailure', () => {
   it('a real failure goes back to what was remembered, tombstone included', () => {
     expect(claimAfterFailure(0, false)).toBe(0);
     expect(claimAfterFailure(undefined, false)).toBeUndefined();
+  });
+});
+
+describe('recordingHold', () => {
+  const base = { gameId: 'g', gameIsOld: false, gameSeasonId: 's', leagueIsGone: false, seasons: [] as any[] };
+  it('lets an ordinary game through, and an old one that says where it belongs', () => {
+    expect(recordingHold(base)).toBeNull();
+    expect(recordingHold({ ...base, gameSeasonId: undefined })).toBeNull();
+    expect(recordingHold({ ...base, leagueIsGone: true })).toBeNull();
+    expect(recordingHold({ ...base, gameIsOld: true })).toBeNull();
+  });
+  it('holds an old game with no season, or whose league is gone', () => {
+    expect(recordingHold({ ...base, gameIsOld: true, gameSeasonId: undefined })).toMatch(/no season/);
+    expect(recordingHold({ ...base, gameIsOld: true, leagueIsGone: true })).toMatch(/league that is gone/);
+  });
+  it('holds a game removed from any season, and only that game', () => {
+    expect(recordingHold({ ...base, seasons: [{ excludedGames: ['g'] }] })).toMatch(/removed/);
+    expect(recordingHold({ ...base, seasons: [{ excludedGames: ['other'] }, {}] })).toBeNull();
   });
 });

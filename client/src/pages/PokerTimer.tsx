@@ -1,14 +1,14 @@
 import { useState, useEffect, useRef, useMemo, useSyncExternalStore } from 'react';
 import { prizePoolFor } from '@/lib/prizePool';
 import { isLeagueGame } from '@/lib/tournamentMode';
-import { recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey, othersIn, moneyDue, playedAtFor, claimAfterFailure } from '@/lib/leagueRecorder';
+import { recordingHold, recordedForGame, removalsDue, renamesDue, renameKey, recordsDue, recordedStatsForGame, statsOfPlayer, type RecordedStats, seasonForRecording, misfiledDue, pendingLeagueResults, samePerson, seasonSplitOfGame, resultsToMoveInto, unconfirmedClaims, nameKey, othersIn, moneyDue, playedAtFor, claimAfterFailure } from '@/lib/leagueRecorder';
 
 /** How soon the league recorder looks again while something is unsettled. */
 const LEAGUE_FOLLOW_UP_MS = 30_000;
 import { withDeadline, isDeadlineExceeded } from '@/lib/deadline';
 import { useAccountChangeIsALogout } from '@/hooks/useAccountChangeIsALogout';
 import { playerIdsOf } from '@/lib/seatClaims';
-import { gameIdOf } from '@/lib/localGameId';
+import { gameIdOf, isOldGame } from '@/lib/localGameId';
 import { useToast } from '@/hooks/use-toast';
 import { useWakeLock } from '@/hooks/useWakeLock';
 import { useTournament } from '@/hooks/useTournament';
@@ -284,8 +284,8 @@ function PokerTimerInner({
   const readOnlyConsole = !mayDrive(control);
 
 
-  const { recordResultByName, removeTournamentResultForPlayer, refileResult, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading, scoringReady } = useLeague();
-  const { currentSeason, seasons, currentSeasonConfirmed, activeSeasonId, knownSeasonIds } = useSeasons({ leagueId: league?.id });
+  const { recordResultByName, removeTournamentResultForPlayer, refileResult, removeGameFromSeason, setResultMoney, leagueResults, leaguePlayerDocs, league, switchLeague, userLeagues, leaguePlayers, isLoading: leagueLoading, scoringReady } = useLeague();
+  const { currentSeason, seasons, currentSeasonConfirmed, activeSeasonId, knownSeasonIds, isLoading: seasonsLoading } = useSeasons({ leagueId: league?.id });
   const currentSeasonRef = useRef(currentSeason);
   useEffect(() => { currentSeasonRef.current = currentSeason; }, [currentSeason]);
   // The season the UI displays — settings.seasonId when set, else currentSeason.
@@ -340,6 +340,7 @@ function PokerTimerInner({
     _isLeagueMode && _sameLeague && isRealSeasonId(_seasonOfGame) && !gameIsOver(tournament.state.players) ? String(_seasonOfGame) : null,
     knownSeasonIds,
   );
+  const _gameIsOld = isOldGame(gameIdOf(tournament.state.details), tournament.state.details?.createdAt);
   const _storedSeasonId = _seasonGone ? undefined : _seasonOfGame;
   // The GAME's season, never a guess — lib/seasonProgress.ts, gameSeasonFor. It
   // fell back to currentSeason whenever the stored one was not in the loaded
@@ -352,6 +353,16 @@ function PokerTimerInner({
     seasons: seasons as any[],
     currentSeason: currentSeason as any,
     currentSeasonConfirmed,
+    gameIsOld: _gameIsOld,
+  });
+  // Why this game must stay out of the league, or null (lib/leagueRecorder.ts).
+  const _recordingHold = recordingHold({
+    gameId: gameIdOf(tournament.state.details),
+    gameIsOld: _gameIsOld,
+    gameSeasonId: _storedSeasonId,
+    leagueIsGone: !leagueLoading && !!tournament.state.settings?.leagueId
+      && !(userLeagues ?? []).some((l: any) => String(l.id) === String(tournament.state.settings.leagueId)),
+    seasons: seasons as any[],
   });
   const gameNumber = useMemo(
     () => (_isLeagueMode && _displaySeason
@@ -621,6 +632,14 @@ function PokerTimerInner({
   // and once only — creatingRef stops a second attempt while the first is in
   // flight, which would otherwise write the document twice.
   const creatingRef = useRef(false);
+  // The game on screen NOW, for a save that lands late. On a slow connection the
+  // old game was still being saved when Next Game was pressed, and its document
+  // was then attached to the new one: the old game came back (23 December).
+  const gameOnScreenRef = useRef<string | null>(null);
+  gameOnScreenRef.current = gameIdOf(tournament.state.details);
+  const consoleGoneRef = useRef(false);
+  useEffect(() => { consoleGoneRef.current = false; return () => { consoleGoneRef.current = true; }; }, []);
+  const [saveAgain, setSaveAgain] = useState(0);
   useEffect(() => {
     if (authLoading || !user?.id || isAnonymous) return;
     if (dbTournamentId || creatingRef.current) return;
@@ -628,6 +647,8 @@ function PokerTimerInner({
     if ((tournament.state.players?.length ?? 0) === 0) return;
 
     creatingRef.current = true;
+    const saving = gameIdOf(tournament.state.details);
+    const movedOn = () => consoleGoneRef.current || gameOnScreenRef.current !== saving;
     (async () => {
       try {
         // Join this night's game rather than minting a rival copy of it.
@@ -653,6 +674,7 @@ function PokerTimerInner({
           const live = findCurrentLiveTournament(
             snap.docs.map(d => ({ id: d.id, ...d.data() })),
           );
+          if (movedOn()) return;
           if (live && live.id === localGameId) {
             setDbTournamentId(live.id);
             // isPublished is left to the snapshot: this device does not know
@@ -666,6 +688,7 @@ function PokerTimerInner({
 
         const { createTournamentDocument } = await import('@/lib/tournamentDocument');
         const docId = await createTournamentDocument(tournament.state, user.id, false);
+        if (movedOn()) return;
         setDbTournamentId(docId);
         // Saved, not published: Go Live is what reveals the QR.
         tournament.updateTournamentDetails({ id: docId, type: 'database', isPublished: false });
@@ -679,10 +702,12 @@ function PokerTimerInner({
         // a second, invisible lock on top of dbTournamentId, and the next game
         // of the session could never be saved.
         creatingRef.current = false;
+        // The game that replaced it was turned away while this was in flight.
+        if (movedOn() && !consoleGoneRef.current) setSaveAgain(n => n + 1);
       }
     })();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [authLoading, user?.id, isAnonymous, dbTournamentId, tournament.state.players?.length, tournament.state.details?.type, league?.name]);
+  }, [authLoading, user?.id, isAnonymous, dbTournamentId, tournament.state.players?.length, tournament.state.details?.type, league?.name, saveAgain]);
 
   // Tournament creation is explicit — "Go Live" in QRCodeSection.
   //
@@ -1258,6 +1283,16 @@ function PokerTimerInner({
           return;
         }
 
+        // Nor before the seasons say which games were removed from them.
+        if (seasonsLoading) {
+          recorderStatusRef.current = 'waiting for the seasons';
+          return;
+        }
+        if (_recordingHold) {
+          recorderStatusRef.current = _recordingHold;
+          return;
+        }
+
         // Only ever into the league this GAME belongs to (October audit, H5).
         // Switching the selected league mid-game used to send every later
         // bust-out into the other league. Manage League no longer offers the
@@ -1566,13 +1601,13 @@ function PokerTimerInner({
       if (followUpTimer) clearTimeout(followUpTimer);
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult, setResultMoney, scoringReady]);
+  }, [tournament?.state?.players, tournament?.state?.details?.type, tournament?.state?.details?.id, tournament?.state?.prizeStructure?.buyIn, recordResultByName, removeTournamentResultForPlayer, readOnlyConsole, leaguePlayers, leagueLoading, league?.id, tournament?.state?.settings?.leagueId, userLeagues, tournament?.state?.settings?.seasonId, leagueResults, refileResult, setResultMoney, scoringReady, seasonsLoading, _recordingHold]);
 
   // How many of tonight's results the league does not hold yet (see the line
   // above the League panel). Worked out in render — this page renders every
   // second, which is often enough to notice a write that has not landed.
   const leagueResultsWaiting = (() => {
-    if (readOnlyConsole || !isLeagueGame(tournament.state)) return 0;
+    if (readOnlyConsole || _recordingHold || !isLeagueGame(tournament.state)) return 0;
     const players = tournament.state.players || [];
     const gameId = gameIdOf(tournament.state.details) ?? null;
     const cloud = recordedForGame(leaguePlayers, gameId, othersIn(players));
@@ -1595,7 +1630,7 @@ function PokerTimerInner({
   // the game's season was overwritten mid-game (lib/seasonProgress.ts,
   // gameSeasonFor). Which season is right cannot be told from the data, so
   // the director picks; see the line above the League panel.
-  const gameSeasonSplit = (readOnlyConsole || !isLeagueGame(tournament.state))
+  const gameSeasonSplit = (readOnlyConsole || _recordingHold || !isLeagueGame(tournament.state))
     ? { seasons: [], isSplit: false }
     : seasonSplitOfGame(leagueResults, gameIdOf(tournament.state.details) ?? null, tournament.state.settings?.seasonId);
   const [movingSeason, setMovingSeason] = useState(false);
@@ -2131,6 +2166,8 @@ function PokerTimerInner({
                   history={gameHistory}
                   currency={currencyOf(tournament.state.settings)}
                   onReopen={openOtherGame}
+                  onRemove={readOnlyConsole ? undefined : (gameId, seasonId, ids) =>
+                    withDeadline(removeGameFromSeason(gameId, seasonId, ids), undefined, 'removal of the game')}
                   currentGameInPlay={tournament.state.players.length > 0 && !gameIsOver(tournament.state.players)}
                   resultColumns={tournament.state.settings.resultColumns}
                   onSelectedChange={setPastGameOpen}

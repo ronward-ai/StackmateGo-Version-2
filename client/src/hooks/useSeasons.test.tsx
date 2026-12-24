@@ -87,6 +87,12 @@ describe('seasons deleted, and seasons sharing a name', () => {
     expect(r.result.current.currentSeasonConfirmed).toBe(true);
   });
 
+  // Dropped by the mapping at first, so opening a removed game recorded it again.
+  it('says which games were removed from a season', () => {
+    const { result } = serve('L-ex', 'a', [season('a', { excludedGames: ['g'] })]);
+    expect((result.current.seasons[0] as any).excludedGames).toEqual(['g']);
+  });
+
   it('deleting the current season makes the newest unfinished one current', async () => {
     const r = serve('L3', 'gone', [season('gone', { startDate: '2026-09-01' }), season('done', { status: 'completed', startDate: '2026-06-01' }), season('next')]);
     await act(async () => { await r.result.current.deleteSeason('gone'); });

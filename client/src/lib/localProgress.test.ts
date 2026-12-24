@@ -223,3 +223,21 @@ describe('wouldClobberMirror — a tab behind its own mirror', () => {
     expect(wouldClobberMirror(mirror, 'game_1', 2, [ev('a'), ev('x')])).toBe(false);
   });
 });
+
+describe('a game nobody has touched for days (23 December)', () => {
+  const now = Date.UTC(2026, 11, 23, 19);
+  const day = 86400000;
+  const m = (over: Partial<LocalProgress>): LocalProgress => ({
+    localGameId: `game_${now - 200 * day}_abc`, players: [{ id: 'a', name: 'Amy' } as Player],
+    currentLevel: 0, secondsLeft: 1, isRunning: false, ...over,
+  });
+  it('is not brought back in place of a blank one', () => {
+    expect(restorableAtHome(m({ updatedAt: new Date(now - 200 * day).toISOString() }), now)).toBeNull();
+    expect(restorableAtHome(m({}), now)).toBeNull(); // written before the date was kept: its id says when
+    expect(restorableAtHome(m({ updatedAt: new Date(now - 7 * day + 4 * 3600000).toISOString() }), now)).toBeNull();
+  });
+  it('but one set up two days ahead is', () => {
+    const early = m({ updatedAt: new Date(now - 2 * day).toISOString() });
+    expect(restorableAtHome(early, now)).toBe(early);
+  });
+});

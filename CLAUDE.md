@@ -431,6 +431,26 @@ Found by `tests/rehearsal` the night before a league game; all of it was in ever
 
 A stray "Main League" or a doubled result from an earlier night is not cleaned up.
 
+### An old game must not come back as tonight's
+
+23 December, live: a phone opened on a game from months ago, Next Game brought it straight back, and its players
+were filed in the current season as a night the league never had. `tests/rehearsal/old-phone.cjs` replays it; the
+version in use that night failed every step. Three doors, each closed:
+
+- **A stale mirror or local id.** `restorableAtHome` refuses a mirror untouched for `OLD_GAME_MS` (3 days: longer than
+  setting up early, shorter than the week between nights), and `getOrCreateLocalGameId` mints a fresh id rather than
+  reuse an old night's, which would JOIN that night's document (a 409 adopts).
+- **A save that lands late.** On a slow connection the old game's auto-save finished after Next Game and attached its
+  document to the NEW game. The auto-save and Go Live now check the game on screen is still the one they saved
+  (`movedOn`), and the new game's own save is retried (`saveAgain`).
+- **The recorder.** `recordingHold` (`lib/leagueRecorder.ts`): an old game with no season of its own, or from a league
+  that is gone, records nothing, and `gameSeasonFor` never gives it the current season.
+
+**A game can be taken out of a season**: *Remove from this season* on a played game's panel in the season bar lists
+every result it will delete, then deletes those and nothing else (`removeGameFromSeason`), and adds the game to the
+season's **`excludedGames`** in the same batch, so opening it again does not record it. `useSeasons` maps seasons
+through a whitelist, which dropped that field at first; only the rehearsal noticed. No rules change.
+
 ### A game's season is never replaced by a guess
 
 Reported the night after the fixes above: several regulars' results for a game were missing from the
@@ -5224,9 +5244,9 @@ dialog, an unclamped header, and Next Game defaulting to the ended season.
 ## The rehearsal: a whole night on the real app
 
 `bash tests/rehearsal/run.sh` builds the real app in a throwaway copy, points it at the Firestore and Auth
-emulators with the real rules, and plays two league nights in Chromium: a laptop, an iPad and a player's phone.
+emulators with the real rules, and plays three league nights in Chromium: a laptop, an iPad and a player's phone.
 `night` is an ordinary one with a takeover and an outage; `bad-signal` drops the connection repeatedly, reloads in
-an outage, hands over by signing out, finishes offline and corrects the winner. Both then check the database: one
+an outage, hands over by signing out, finishes offline and corrects the winner. `old-phone` is the night of 23 December. Each then checks the database: one
 result each, places, points, money, season. About five minutes. **Run it before any push that touches saving,
 the recorder or control**: 1,900 unit tests passed over every fault above.
 

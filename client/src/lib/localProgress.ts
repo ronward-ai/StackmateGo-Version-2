@@ -1,4 +1,5 @@
 import { logOf, type LogEvent } from '@/lib/nightLog';
+import { OLD_GAME_MS, gameStartedMs } from '@/lib/localGameId';
 import type { Player } from '@/types';
 import { readScoped, removeScoped, writeScoped } from './scopedStorage';
 
@@ -91,8 +92,12 @@ export function loadLocalProgress(localGameId?: string, uid: string | null = nul
  * such mirrors, which is why this refuses them rather than trusting that none
  * are written any more.
  */
-export function restorableAtHome(mirror: LocalProgress | null): LocalProgress | null {
+export function restorableAtHome(mirror: LocalProgress | null, now: number = Date.now()): LocalProgress | null {
   if (!mirror) return null;
+  // Nor a game nobody has touched for days. A phone still held one from months
+  // back, and on a league night it came up in place of a blank game (23 December).
+  const touched = gameStartedMs(mirror.localGameId, mirror.updatedAt);
+  if (touched !== null && now - touched > OLD_GAME_MS) return null;
   if (mirror.dbTournamentId && mirror.dbTournamentId !== mirror.localGameId) return null;
   return mirror;
 }

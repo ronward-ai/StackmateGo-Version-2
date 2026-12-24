@@ -33,6 +33,8 @@ interface Season {
    *  "Draft". That loop is gone; the league's activeSeasonId decides which
    *  season is current. */
   status: 'active' | 'completed';
+  /** Games the director removed from this season; never recorded again. */
+  excludedGames?: string[];
   pointsSystemConfig?: any;
   settings?: any;
   createdAt?: any;
@@ -41,6 +43,7 @@ interface Season {
 
 // Minimal season interface for backward compatibility
 interface MinimalSeason {
+  excludedGames?: string[];
   id: string | number;
   name: string;
   startDate: string;
@@ -245,6 +248,7 @@ export function useSeasons(options: UseSeasonsOptions = {}) {
           status: season.status,
           numberOfGames: season.numberOfGames,
           settings: season.settings,
+          excludedGames: season.excludedGames,
         });
       }
       return unique;

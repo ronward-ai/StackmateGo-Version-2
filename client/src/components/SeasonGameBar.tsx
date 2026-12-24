@@ -1,10 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { seasonGameSlots, leagueResultsForGame, type GameSlot } from '@/lib/seasonGames';
+import { seasonGameSlots, leagueResultsForGame, gameInSeason, type GameSlot } from '@/lib/seasonGames';
 import { isGameDocumentKey } from '@/lib/seasonProgress';
 import { GameRecord, ReopenConfirm, liveGameIdOf, loadLiveGame } from '@/components/TournamentHistoryDialog';
 import type { CompletedTournament } from '@/types';
+import { ordinal } from '@/lib/ordinal';
+import { Button } from '@/components/ui/button';
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { isDeadlineExceeded } from '@/lib/deadline';
+import { toast } from '@/hooks/use-toast';
 
 function shortDate(d: Date | null): string {
   return d ? d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
@@ -27,6 +35,7 @@ export default function SeasonGameBar({
   history,
   currency,
   onReopen,
+  onRemove,
   currentGameInPlay = false,
   loadGame = loadLiveGame,
   resultColumns,
@@ -38,6 +47,8 @@ export default function SeasonGameBar({
   history: CompletedTournament[];
   currency?: string;
   onReopen?: (tournamentId: string) => void;
+  /** Take a game out of this season. Passed only on a console that holds control. */
+  onRemove?: (gameId: string, seasonId: string, resultIds: string[]) => Promise<void>;
   currentGameInPlay?: boolean;
   loadGame?: (id: string) => Promise<Record<string, any> | null>;
   /** The console's current results columns — a past night draws with them. */
@@ -60,6 +71,7 @@ export default function SeasonGameBar({
   );
   const [selected, setSelected] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   // On a phone the panel opens below the fold; bring it into view.
   const panelRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -86,6 +98,22 @@ export default function SeasonGameBar({
     ? leagueResultsForGame(leaguePlayers, slot.gameId!).map(r => ({ key: r.name, ...r }))
     : undefined;
   const current = slots.find(s => s.tonight);
+  const removingSlot = slots.find(s => s.gameId === removing);
+  const toRemove = removing ? gameInSeason(leaguePlayers, removing, season?.id) : [];
+  const remove = async () => {
+    if (!removing || !onRemove) return;
+    const what = `Game ${removingSlot?.number}`;
+    try {
+      await onRemove(removing, String(season?.id), toRemove.map(r => r.resultId));
+      setSelected(null);
+      toast({ title: `${what} removed`, description: 'Its results are out of the league table.' });
+    } catch (err) {
+      console.error('Could not remove the game from the season:', err);
+      toast(isDeadlineExceeded(err)
+        ? { title: `${what} is still being removed`, description: 'The connection is slow. Keep this page open until it goes.' }
+        : { title: `Could not remove ${what.toLowerCase()}`, description: 'Nothing was changed. Check the connection and try again.', variant: 'destructive' });
+    }
+  };
 
   const caption = slot
     ? `Game ${slot.number}${scheduled ? ` of ${scheduled}` : ''}${slot.playedAt ? ` · ${shortDate(slot.playedAt)}` : ''}`
@@ -192,8 +220,38 @@ export default function SeasonGameBar({
             loadGame={loadGame}
             resultColumns={resultColumns}
           />
+          {onRemove && (
+            <Button variant="ghost" size="sm" className="px-2 -ml-2 text-destructive hover:text-destructive"
+              onClick={() => setRemoving(slot.gameId)}>
+              Remove from this season
+            </Button>
+          )}
         </div>
       )}
+
+      <AlertDialog open={!!removing} onOpenChange={o => { if (!o) setRemoving(null); }}>
+        <AlertDialogContent className="max-h-[85vh] overflow-y-auto">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove game {removingSlot?.number} from {season?.name ?? 'this season'}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {toRemove.length === 1 ? 'This result comes' : `These ${toRemove.length} results come`} out of the league table
+              for good, with the points and money. No other game changes. This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <ul className="text-label space-y-1" data-testid="results-to-remove">
+            {toRemove.map(r => (
+              <li key={r.resultId} className="flex justify-between gap-3">
+                <span className="truncate">{r.position ? `${ordinal(r.position)} ` : ''}{r.name}</span>
+                <span className="font-mono text-muted-foreground">{r.points} pts</span>
+              </li>
+            ))}
+          </ul>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void remove()}>Remove game {removingSlot?.number}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <ReopenConfirm
         name={`game ${slots.find(s => s.gameId === confirming)?.number ?? ''}`.trim()}

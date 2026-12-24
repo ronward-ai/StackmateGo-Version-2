@@ -441,6 +441,31 @@ export function seasonForRecording(
 }
 
 /**
+ * Why this game must not be recorded at all, or null.
+ *
+ * On 23 December a game from months back came up on a phone, and its players were
+ * filed in the season being played: a stranger in the table, and a night the league
+ * never had. An OLD game only records where it says it belongs. And a game the
+ * director has removed from a season (`excludedGames` on the season) stays removed.
+ */
+export function recordingHold(input: {
+  gameId: string | null | undefined;
+  gameIsOld: boolean;
+  gameSeasonId: unknown;
+  /** The game names a league, and the account no longer has it. */
+  leagueIsGone: boolean;
+  seasons: readonly { excludedGames?: unknown }[] | null | undefined;
+}): string | null {
+  const { gameId } = input;
+  if (gameId && (input.seasons ?? []).some(s => Array.isArray(s?.excludedGames) && s.excludedGames.map(String).includes(String(gameId)))) {
+    return 'this game was removed from the league';
+  }
+  if (input.gameIsOld && input.leagueIsGone) return 'an old game from a league that is gone';
+  if (input.gameIsOld && !isRealSeasonId(input.gameSeasonId)) return 'an old game with no season of its own';
+  return null;
+}
+
+/**
  * This game's results that were filed under NO season, to be moved into the
  * game's own season.
  *

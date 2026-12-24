@@ -555,3 +555,12 @@ describe('gameSeasonFor — the game\'s season, never a guess (reported: one nig
     expect(gameSeasonFor({ storedSeasonId: null, seasons: [], currentSeason: { id: 'default-season' }, currentSeasonConfirmed: true })).toBeNull();
   });
 });
+
+describe('an old game that names no season (23 December)', () => {
+  const base = { storedSeasonId: undefined, seasons: [{ id: 's' }], currentSeason: { id: 's' }, currentSeasonConfirmed: true };
+  it('is not given the current one, while a new game is', () => {
+    expect(gameSeasonFor({ ...base, gameIsOld: true })).toBeNull();
+    expect(gameSeasonFor({ ...base, gameIsOld: false })?.id).toBe('s');
+    expect(gameSeasonFor({ ...base, storedSeasonId: 's', gameIsOld: true })?.id).toBe('s');
+  });
+});

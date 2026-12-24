@@ -11,7 +11,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/firebase';
 import { doc, onSnapshot, getDoc } from 'firebase/firestore';
-import { initialDetails, needsLocalGameId, gameIdOf } from '@/lib/localGameId';
+import { initialDetails, needsLocalGameId, gameIdOf, isOldGame } from '@/lib/localGameId';
 import { mergePlayersFromSnapshot } from '@/lib/snapshotMerge';
 import { controlOf, mayDrive, takesDocumentRoster, type Control } from '@/lib/directorControl';
 import { rosterIsPending, markRosterWritten } from '@/lib/pendingRoster';
@@ -322,7 +322,9 @@ export function useTournament(tournamentId?: string) {
   // a browser refresh, which would inflate the games-played count.
   const getOrCreateLocalGameId = () => {
     const stored = readScoped('tournamentLocalGameId', storageUidRef.current);
-    if (stored) return stored;
+    // An id from an old night belongs to that night's saved game. Reused for a new
+    // one, saving it JOINS the old document and brings that game back.
+    if (stored && (!isOldGame(stored) || restorableAtHome(loadLocalProgress(stored, storageUidRef.current)))) return stored;
     const newId = `game_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
     writeScoped('tournamentLocalGameId', newId, storageUidRef.current);
     return newId;

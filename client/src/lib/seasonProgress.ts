@@ -497,6 +497,8 @@ export function gameSeasonFor(input: {
   seasons: readonly GameSeason[];
   currentSeason: GameSeason | null | undefined;
   currentSeasonConfirmed: boolean;
+  /** Started days ago (lib/localGameId.ts). An old night naming no season is not in this one. */
+  gameIsOld?: boolean;
 }): GameSeason | null {
   const { storedSeasonId, seasons, currentSeason } = input;
   if (isRealSeasonId(storedSeasonId)) {
@@ -508,6 +510,6 @@ export function gameSeasonFor(input: {
       numberOfGames: input.storedNumberOfGames ?? undefined,
     };
   }
-  if (input.currentSeasonConfirmed && currentSeason && isRealSeasonId(currentSeason.id)) return currentSeason;
+  if (!input.gameIsOld && input.currentSeasonConfirmed && currentSeason && isRealSeasonId(currentSeason.id)) return currentSeason;
   return null;
 }
