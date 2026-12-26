@@ -525,3 +525,16 @@ describe('a rebuy after a table break keeps its own chair (Oct Low)', () => {
     expect(out.seatForReturner?.tableIndex).not.toBe(2);
   });
 });
+
+describe('a game set up as one table (26 December)', () => {
+  const field = [
+    ...Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, isActive: true, seated: false })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `b${i}`, isActive: false, position: 14 - i })),
+  ] as SeatablePlayer[];
+  it('is never asked about a final table, with nobody seated', () => {
+    expect(shouldPromptForFinalTable(field, 8, false, 1)).toBe(false);
+  });
+  it('while two tables with nobody seated still are', () => {
+    expect(shouldPromptForFinalTable(field, 8, false, 2)).toBe(true);
+  });
+});

@@ -2119,6 +2119,7 @@ export function useTournament(tournamentId?: string) {
     state.players,
     tablesOf(state.settings).seatsPerTable,
     state.isFinalTable,
+    tablesOf(state.settings).numberOfTables,
   ), [state.players, state.settings.tables, state.isFinalTable]);
 
   /**

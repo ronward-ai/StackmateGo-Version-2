@@ -1087,6 +1087,9 @@ nobody — asserting exactly what they did before.
 It also answers something the flag never could: **a tournament that has only ever used ONE table has no
 final table to go to**, and was being asked on every bust-out regardless.
 
+**That only held when everybody was seated.** A director ran a league night as one table without seating anyone
+(a table takes 12 chairs at most) and was asked at eight players. `numberOfTables === 1` is now a no by itself.
+
 **Two existing assertions had to be reversed, and the FIXTURE was the thing that was wrong.**
 `nineAcrossTwoTables` seated 9 as **8 + 1** — a seating no cardroom would make — so busting the lone
 player on table two left the other eight already sitting together, and "the field now fits one table"

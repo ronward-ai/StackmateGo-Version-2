@@ -95,3 +95,17 @@ describe('a re-entry re-prices whoever it moves (Oct M7)', () => {
     expect(c().prizeMoney).toBe(0);
   });
 });
+
+describe('one table, nobody seated (26 December)', () => {
+  const asks = (tables: number) => {
+    const names = Array.from({ length: 14 }, (_, i) => `P${i}`);
+    const g = game(names);
+    act(() => { g.h.result.current.updateSettings({ tables: { numberOfTables: tables, seatsPerTable: 12 } }); });
+    return names.slice(2).reverse().filter(n => {
+      g.bust(n);
+      return g.h.result.current.shouldPromptForFinalTable() || g.h.result.current.tableBreakDue() !== null;
+    }).length;
+  };
+  it('is never asked to go to a final table or break one, at any size', () => { expect(asks(1)).toBe(0); });
+  it('while two tables are', () => { expect(asks(2)).toBeGreaterThan(0); });
+});

@@ -124,7 +124,11 @@ export function shouldPromptForFinalTable(
   players: SeatablePlayer[],
   seatsPerTable: number,
   isFinalTable: boolean | undefined,
+  numberOfTables?: number,
 ): boolean {
+  // One table has no final table to go to, seated or not. A director running the
+  // whole field as one table, most of it unseated, was asked at eight players.
+  if (numberOfTables === 1) return false;
   const active = activeCount(players);
   const eliminatedAtLeastOne = players.some(p => p.isActive === false);
   // The stored flag FIRST, then the seating — preferred-then-derived, the
